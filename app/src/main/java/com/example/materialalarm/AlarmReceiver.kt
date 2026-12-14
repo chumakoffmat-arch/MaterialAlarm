@@ -39,7 +39,9 @@ data class AlarmItem(
     val soundTitle: String = "Системный будильник",
     val snoozeMinutes: Int = 5,
     val vibrate: Boolean = true,
-    val fadeIn: Boolean = true
+    val fadeIn: Boolean = true,
+    val skipWeekends: Boolean = false,
+    val skipHolidays: Boolean = false
 )
 
 data class AppSettings(
@@ -50,7 +52,12 @@ data class AppSettings(
     val pureBlack: Boolean = false,
     val defaultSnooze: Int = 5,
     val defaultVibrate: Boolean = true,
-    val defaultFadeIn: Boolean = true
+    val defaultFadeIn: Boolean = true,
+    val defaultSkipWeekends: Boolean = false,
+    val defaultSkipHolidays: Boolean = false,
+    val showAnalogLocal: Boolean = true,
+    val showAnalogWorld: Boolean = true,
+    val analogStyle: Int = 0
 )
 
 object AppSettingsStorage {
@@ -66,7 +73,12 @@ object AppSettingsStorage {
             pureBlack = p.getBoolean("pureBlack", false),
             defaultSnooze = p.getInt("defaultSnooze", 5),
             defaultVibrate = p.getBoolean("defaultVibrate", true),
-            defaultFadeIn = p.getBoolean("defaultFadeIn", true)
+            defaultFadeIn = p.getBoolean("defaultFadeIn", true),
+            defaultSkipWeekends = p.getBoolean("defaultSkipWeekends", false),
+            defaultSkipHolidays = p.getBoolean("defaultSkipHolidays", false),
+            showAnalogLocal = p.getBoolean("showAnalogLocal", true),
+            showAnalogWorld = p.getBoolean("showAnalogWorld", true),
+            analogStyle = p.getInt("analogStyle", 0)
         )
     }
 
@@ -80,6 +92,11 @@ object AppSettingsStorage {
             .putInt("defaultSnooze", s.defaultSnooze)
             .putBoolean("defaultVibrate", s.defaultVibrate)
             .putBoolean("defaultFadeIn", s.defaultFadeIn)
+            .putBoolean("defaultSkipWeekends", s.defaultSkipWeekends)
+            .putBoolean("defaultSkipHolidays", s.defaultSkipHolidays)
+            .putBoolean("showAnalogLocal", s.showAnalogLocal)
+            .putBoolean("showAnalogWorld", s.showAnalogWorld)
+            .putInt("analogStyle", s.analogStyle)
             .apply()
     }
 }
@@ -107,7 +124,9 @@ object AlarmStorage {
                     soundTitle = o.optString("soundTitle", "Системный будильник"),
                     snoozeMinutes = o.optInt("snoozeMinutes", 5),
                     vibrate = o.optBoolean("vibrate", true),
-                    fadeIn = o.optBoolean("fadeIn", true)
+                    fadeIn = o.optBoolean("fadeIn", true),
+                    skipWeekends = o.optBoolean("skipWeekends", false),
+                    skipHolidays = o.optBoolean("skipHolidays", false)
                 )
             )
         }
@@ -129,6 +148,8 @@ object AlarmStorage {
                 put("snoozeMinutes", it.snoozeMinutes)
                 put("vibrate", it.vibrate)
                 put("fadeIn", it.fadeIn)
+                put("skipWeekends", it.skipWeekends)
+                put("skipHolidays", it.skipHolidays)
             })
         }
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -148,7 +169,7 @@ object AlarmScheduler {
             return
         }
 
-        val triggerAt = nextTriggerTime(alarm.hour, alarm.minute, alarm.daysMask)
+        val triggerAt = nextTriggerTime(alarm.hour, alarm.minute, alarm.daysMask, alarm.skipWeekends, alarm.skipHolidays)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -186,6 +207,8 @@ object AlarmScheduler {
             putExtra("snoozeMinutes", alarm.snoozeMinutes)
             putExtra("vibrate", alarm.vibrate)
             putExtra("fadeIn", alarm.fadeIn)
+            putExtra("skipWeekends", alarm.skipWeekends)
+            putExtra("skipHolidays", alarm.skipHolidays)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -195,7 +218,7 @@ object AlarmScheduler {
         )
     }
 
-    private fun nextTriggerTime(hour: Int, minute: Int, daysMask: Int): Long {
+    private fun nextTriggerTime(hour: Int, minute: Int, daysMask: Int, skipWeekends: Boolean, skipHolidays: Boolean): Long {
         val now = Calendar.getInstance()
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
@@ -206,14 +229,17 @@ object AlarmScheduler {
         if (cal.timeInMillis <= now.timeInMillis) {
             cal.add(Calendar.DAY_OF_YEAR, 1)
         }
-        if (daysMask == 0) return cal.timeInMillis
-
-        repeat(8) {
+        repeat(366) {
             val dow = cal.get(Calendar.DAY_OF_WEEK)
             val bit = if (dow == Calendar.SUNDAY) 6 else dow - 2
-            if ((daysMask and (1 shl bit)) != 0) {
+            val dayAllowed = daysMask == 0 || (daysMask and (1 shl bit)) != 0
+            if (dayAllowed && !HolidayHelper.shouldSkip(cal, skipWeekends, skipHolidays)) {
                 return cal.timeInMillis
             }
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
             cal.add(Calendar.DAY_OF_YEAR, 1)
         }
         return cal.timeInMillis
@@ -442,6 +468,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 5)
         val vibrate = intent.getBooleanExtra("vibrate", true)
         val fadeIn = intent.getBooleanExtra("fadeIn", true)
+        val skipWeekends = intent.getBooleanExtra("skipWeekends", false)
+        val skipHolidays = intent.getBooleanExtra("skipHolidays", false)
 
         val alarm = AlarmItem(
             id = id,
@@ -454,7 +482,9 @@ class AlarmReceiver : BroadcastReceiver() {
             soundTitle = soundTitle,
             snoozeMinutes = snoozeMinutes,
             vibrate = vibrate,
-            fadeIn = fadeIn
+            fadeIn = fadeIn,
+            skipWeekends = skipWeekends,
+            skipHolidays = skipHolidays
         )
 
         when (action) {
@@ -584,6 +614,8 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("snoozeMinutes", alarm.snoozeMinutes)
             putExtra("vibrate", alarm.vibrate)
             putExtra("fadeIn", alarm.fadeIn)
+            putExtra("skipWeekends", alarm.skipWeekends)
+            putExtra("skipHolidays", alarm.skipHolidays)
         }
         try {
             context.startActivity(ringIntent)
@@ -618,6 +650,8 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("snoozeMinutes", alarm.snoozeMinutes)
             putExtra("vibrate", alarm.vibrate)
             putExtra("fadeIn", alarm.fadeIn)
+            putExtra("skipWeekends", alarm.skipWeekends)
+            putExtra("skipHolidays", alarm.skipHolidays)
         }
         val fullScreenPi = PendingIntent.getActivity(
             context,
@@ -665,6 +699,8 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("snoozeMinutes", alarm.snoozeMinutes)
             putExtra("vibrate", alarm.vibrate)
             putExtra("fadeIn", alarm.fadeIn)
+            putExtra("skipWeekends", alarm.skipWeekends)
+            putExtra("skipHolidays", alarm.skipHolidays)
         }
         return PendingIntent.getBroadcast(
             context,

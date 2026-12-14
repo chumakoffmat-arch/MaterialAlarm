@@ -130,6 +130,7 @@ object WorldClockStorage {
 @Composable
 fun ClockScreen(
     worldClocks: List<WorldClockItem>,
+    settings: AppSettings = AppSettings(),
     onDelete: (WorldClockItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -202,6 +203,18 @@ fun ClockScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (settings.showAnalogLocal) {
+                        Spacer(Modifier.height(6.dp))
+                        AnalogClock(
+                            time = now,
+                            modifier = Modifier.size(140.dp),
+                            style = settings.analogStyle,
+                            primaryColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            surfaceColor = MaterialTheme.colorScheme.primaryContainer,
+                            onSurfaceColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = now.format(timeSecondsFormatter),
                         fontSize = 52.sp,
@@ -247,6 +260,8 @@ fun ClockScreen(
                 WorldClockCard(
                     item = item,
                     now = now,
+                    showAnalog = settings.showAnalogWorld,
+                    analogStyle = settings.analogStyle,
                     onDelete = { onDelete(item) }
                 )
             }
@@ -520,6 +535,8 @@ fun WeatherCityDialog(
 fun WorldClockCard(
     item: WorldClockItem,
     now: ZonedDateTime,
+    showAnalog: Boolean = true,
+    analogStyle: Int = 0,
     onDelete: () -> Unit
 ) {
     val zone = remember(item.zoneId) {
@@ -571,6 +588,13 @@ fun WorldClockCard(
                     text = "$dayLabel, ${targetTime.format(dateFmt)} • $diffText • $dayNight",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (showAnalog) {
+                AnalogClock(
+                    time = targetTime,
+                    modifier = Modifier.size(54.dp).padding(end = 8.dp),
+                    style = analogStyle
                 )
             }
             Column(horizontalAlignment = Alignment.End) {

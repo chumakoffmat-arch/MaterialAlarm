@@ -313,6 +313,7 @@ fun MaterialAlarmApp() {
                     1 -> {
                         ClockScreen(
                             worldClocks = worldClocks,
+                            settings = settings,
                             onDelete = { item ->
                                 updateWorldClocks(worldClocks.filterNot { it.id == item.id })
                             },
@@ -455,6 +456,8 @@ fun AddAlarmDialog(
     var snoozeMinutes by remember { mutableStateOf(initialAlarm?.snoozeMinutes ?: settings.defaultSnooze) }
     var vibrate by remember { mutableStateOf(initialAlarm?.vibrate ?: settings.defaultVibrate) }
     var fadeIn by remember { mutableStateOf(initialAlarm?.fadeIn ?: settings.defaultFadeIn) }
+    var skipWeekends by remember { mutableStateOf(initialAlarm?.skipWeekends ?: settings.defaultSkipWeekends) }
+    var skipHolidays by remember { mutableStateOf(initialAlarm?.skipHolidays ?: settings.defaultSkipHolidays) }
     var showSoundPicker by remember { mutableStateOf(false) }
 
     val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
@@ -565,6 +568,23 @@ fun AddAlarmDialog(
                     Switch(checked = fadeIn, onCheckedChange = { fadeIn = it })
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Не будить по выходным", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = skipWeekends, onCheckedChange = { skipWeekends = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Пропускать праздники РФ", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = skipHolidays, onCheckedChange = { skipHolidays = it })
+                }
+
                 Spacer(Modifier.height(4.dp))
                 Text("Отложить на:", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -600,7 +620,9 @@ fun AddAlarmDialog(
                                     soundTitle = soundTitle,
                                     snoozeMinutes = snoozeMinutes,
                                     vibrate = vibrate,
-                                    fadeIn = fadeIn
+                                    fadeIn = fadeIn,
+                                    skipWeekends = skipWeekends,
+                                    skipHolidays = skipHolidays
                                 )
                             )
                         },
@@ -816,6 +838,47 @@ fun SettingsScreen(
 
             ElevatedCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Аналоговые часы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Показывать на вкладке «Часы»")
+                        Switch(
+                            checked = settings.showAnalogLocal,
+                            onCheckedChange = { onSettingsChange(settings.copy(showAnalogLocal = it)) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Показывать у мировых городов")
+                        Switch(
+                            checked = settings.showAnalogWorld,
+                            onCheckedChange = { onSettingsChange(settings.copy(showAnalogWorld = it)) }
+                        )
+                    }
+
+                    Text("Стиль циферблата:", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Material", 1 to "Минимал", 2 to "Неон").forEach { (style, name) ->
+                            FilterChip(
+                                selected = settings.analogStyle == style,
+                                onClick = { onSettingsChange(settings.copy(analogStyle = style)) },
+                                label = { Text(name) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Звук по умолчанию", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Пауза «Отложить» для новых будильников:", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -847,6 +910,28 @@ fun SettingsScreen(
                         Switch(
                             checked = settings.defaultFadeIn,
                             onCheckedChange = { onSettingsChange(settings.copy(defaultFadeIn = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Пропускать выходные по умолчанию")
+                        Switch(
+                            checked = settings.defaultSkipWeekends,
+                            onCheckedChange = { onSettingsChange(settings.copy(defaultSkipWeekends = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Пропускать праздники РФ по умолчанию")
+                        Switch(
+                            checked = settings.defaultSkipHolidays,
+                            onCheckedChange = { onSettingsChange(settings.copy(defaultSkipHolidays = it)) }
                         )
                     }
                 }
