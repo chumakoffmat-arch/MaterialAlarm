@@ -31,7 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -162,15 +163,23 @@ fun MaterialAlarmApp() {
         }
     }
 
+    var selectedTab by remember { mutableStateOf(0) }
     var alarms by remember { mutableStateOf(AlarmStorage.load(context)) }
+    var worldClocks by remember { mutableStateOf(WorldClockStorage.load(context)) }
     var showDialog by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAddClockDialog by remember { mutableStateOf(false) }
 
     fun updateAlarms(newList: List<AlarmItem>) {
         alarms = newList
         AlarmStorage.save(context, newList)
         newList.forEach { AlarmScheduler.schedule(context, it) }
+    }
+
+    fun updateWorldClocks(newList: List<WorldClockItem>) {
+        worldClocks = newList
+        WorldClockStorage.save(context, newList)
     }
 
     MaterialTheme(colorScheme = colorScheme) {
@@ -188,7 +197,7 @@ fun MaterialAlarmApp() {
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                "Мой будильник",
+                                if (selectedTab == 0) "Мой будильник" else "Мировые часы",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
                             )
@@ -203,11 +212,31 @@ fun MaterialAlarmApp() {
                         )
                     )
                 },
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                            label = { Text("Будильник") }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            icon = { Icon(Icons.Default.Place, contentDescription = null) },
+                            label = { Text("Часы") }
+                        )
+                    }
+                },
                 floatingActionButton = {
                     FloatingActionButton(
                         onClick = {
-                            editingAlarm = null
-                            showDialog = true
+                            if (selectedTab == 0) {
+                                editingAlarm = null
+                                showDialog = true
+                            } else {
+                                showAddClockDialog = true
+                            }
                         },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -217,53 +246,63 @@ fun MaterialAlarmApp() {
                     }
                 }
             ) { padding ->
-                if (alarms.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Нажми +, чтобы добавить первый будильник",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                if (selectedTab == 0) {
+                    if (alarms.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(padding),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Нажми +, чтобы добавить первый будильник",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(padding)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
+                        ) {
+                            items(alarms, key = { it.id }) { alarm ->
+                                AlarmCard(
+                                    alarm = alarm,
+                                    onClick = {
+                                        editingAlarm = alarm
+                                        showDialog = true
+                                    },
+                                    onToggle = { enabled ->
+                                        updateAlarms(
+                                            alarms.map {
+                                                if (it.id == alarm.id) it.copy(enabled = enabled) else it
+                                            }
+                                        )
+                                    },
+                                    onDelete = {
+                                        AlarmScheduler.cancel(context, alarm)
+                                        updateAlarms(alarms.filterNot { it.id == alarm.id })
+                                    }
+                                )
+                            }
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
-                    ) {
-                        items(alarms, key = { it.id }) { alarm ->
-                            AlarmCard(
-                                alarm = alarm,
-                                onClick = {
-                                    editingAlarm = alarm
-                                    showDialog = true
-                                },
-                                onToggle = { enabled ->
-                                    updateAlarms(
-                                        alarms.map {
-                                            if (it.id == alarm.id) it.copy(enabled = enabled) else it
-                                        }
-                                    )
-                                },
-                                onDelete = {
-                                    AlarmScheduler.cancel(context, alarm)
-                                    updateAlarms(alarms.filterNot { it.id == alarm.id })
-                                }
-                            )
-                        }
-                    }
+                    ClockScreen(
+                        worldClocks = worldClocks,
+                        onDelete = { item ->
+                            updateWorldClocks(worldClocks.filterNot { it.id == item.id })
+                        },
+                        modifier = Modifier.padding(padding)
+                    )
                 }
             }
 
@@ -289,10 +328,29 @@ fun MaterialAlarmApp() {
                     }
                 )
             }
+
+            if (showAddClockDialog) {
+                AddWorldClockDialog(
+                    existing = worldClocks,
+                    onDismiss = { showAddClockDialog = false },
+                    onAdd = { preset ->
+                        if (worldClocks.none { it.zoneId == preset.zoneId }) {
+                            val newItem = WorldClockItem(
+                                id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                                zoneId = preset.zoneId,
+                                label = preset.label
+                            )
+                            updateWorldClocks(worldClocks + newItem)
+                        }
+                        showAddClockDialog = false
+                    }
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlarmCard(
     alarm: AlarmItem,
