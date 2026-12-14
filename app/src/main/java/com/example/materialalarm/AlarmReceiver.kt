@@ -57,7 +57,8 @@ data class AppSettings(
     val defaultSkipHolidays: Boolean = false,
     val showAnalogLocal: Boolean = true,
     val showAnalogWorld: Boolean = true,
-    val analogStyle: Int = 0
+    val analogStyle: Int = 0,
+    val appIcon: String = "default"
 )
 
 object AppSettingsStorage {
@@ -78,7 +79,8 @@ object AppSettingsStorage {
             defaultSkipHolidays = p.getBoolean("defaultSkipHolidays", false),
             showAnalogLocal = p.getBoolean("showAnalogLocal", true),
             showAnalogWorld = p.getBoolean("showAnalogWorld", true),
-            analogStyle = p.getInt("analogStyle", 0)
+            analogStyle = p.getInt("analogStyle", 0),
+            appIcon = p.getString("appIcon", "default") ?: "default"
         )
     }
 
@@ -97,6 +99,7 @@ object AppSettingsStorage {
             .putBoolean("showAnalogLocal", s.showAnalogLocal)
             .putBoolean("showAnalogWorld", s.showAnalogWorld)
             .putInt("analogStyle", s.analogStyle)
+            .putString("appIcon", s.appIcon)
             .apply()
     }
 }

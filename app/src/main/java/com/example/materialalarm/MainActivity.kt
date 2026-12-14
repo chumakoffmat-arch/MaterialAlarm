@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -218,25 +219,50 @@ fun MaterialAlarmApp() {
                     )
                 },
                 bottomBar = {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
-                            label = { Text("Будильник") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            icon = { Icon(Icons.Default.Place, contentDescription = null) },
-                            label = { Text("Часы") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                            label = { Text("Таймер") }
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(36.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CapsuleNavItem(
+                                    selected = selectedTab == 0,
+                                    icon = Icons.Default.Notifications,
+                                    label = "Будильник",
+                                    onClick = { selectedTab = 0 },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CapsuleNavItem(
+                                    selected = selectedTab == 1,
+                                    icon = Icons.Default.Place,
+                                    label = "Часы",
+                                    onClick = { selectedTab = 1 },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CapsuleNavItem(
+                                    selected = selectedTab == 2,
+                                    icon = Icons.Default.PlayArrow,
+                                    label = "Таймер",
+                                    onClick = { selectedTab = 2 },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 },
                 floatingActionButton = {
@@ -696,6 +722,7 @@ fun SettingsScreen(
     onSettingsChange: (AppSettings) -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     var customHexInput by remember { mutableStateOf(settings.customHex) }
 
     Scaffold(
@@ -757,6 +784,29 @@ fun SettingsScreen(
                                 onSettingsChange(settings.copy(useDynamicColor = it))
                             }
                         )
+                    }
+                }
+            }
+
+            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Иконка приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "default" to "Классика",
+                            "minimal" to "Минимал",
+                            "neon" to "Неон",
+                            "dark" to "Тёмная"
+                        ).forEach { (id, name) ->
+                            FilterChip(
+                                selected = settings.appIcon == id,
+                                onClick = {
+                                    onSettingsChange(settings.copy(appIcon = id))
+                                    AppIconManager.applyIcon(context, id)
+                                },
+                                label = { Text(name) }
+                            )
+                        }
                     }
                 }
             }
@@ -1138,4 +1188,37 @@ fun daysText(mask: Int): String {
         if ((mask and (1 shl i)) != 0) res.add(names[i])
     }
     return if (res.size == 7) "Ежедневно" else res.joinToString(", ")
+}
+
+
+@Composable
+fun CapsuleNavItem(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
 }
