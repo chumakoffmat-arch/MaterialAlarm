@@ -8,9 +8,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.Ringtone
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -20,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
 data class AlarmItem(
     val id: Int,
@@ -27,8 +34,55 @@ data class AlarmItem(
     val minute: Int,
     val enabled: Boolean,
     val daysMask: Int,
-    val label: String = "Будильник"
+    val label: String = "Будильник",
+    val soundUri: String = "",
+    val soundTitle: String = "Системный будильник",
+    val snoozeMinutes: Int = 5,
+    val vibrate: Boolean = true,
+    val fadeIn: Boolean = true
 )
+
+data class AppSettings(
+    val themeMode: Int = 0,
+    val useDynamicColor: Boolean = true,
+    val paletteId: String = "violet",
+    val customHex: String = "#6750A4",
+    val pureBlack: Boolean = false,
+    val defaultSnooze: Int = 5,
+    val defaultVibrate: Boolean = true,
+    val defaultFadeIn: Boolean = true
+)
+
+object AppSettingsStorage {
+    private const val PREF = "app_settings_pref"
+
+    fun load(context: Context): AppSettings {
+        val p = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        return AppSettings(
+            themeMode = p.getInt("themeMode", 0),
+            useDynamicColor = p.getBoolean("useDynamicColor", true),
+            paletteId = p.getString("paletteId", "violet") ?: "violet",
+            customHex = p.getString("customHex", "#6750A4") ?: "#6750A4",
+            pureBlack = p.getBoolean("pureBlack", false),
+            defaultSnooze = p.getInt("defaultSnooze", 5),
+            defaultVibrate = p.getBoolean("defaultVibrate", true),
+            defaultFadeIn = p.getBoolean("defaultFadeIn", true)
+        )
+    }
+
+    fun save(context: Context, s: AppSettings) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putInt("themeMode", s.themeMode)
+            .putBoolean("useDynamicColor", s.useDynamicColor)
+            .putString("paletteId", s.paletteId)
+            .putString("customHex", s.customHex)
+            .putBoolean("pureBlack", s.pureBlack)
+            .putInt("defaultSnooze", s.defaultSnooze)
+            .putBoolean("defaultVibrate", s.defaultVibrate)
+            .putBoolean("defaultFadeIn", s.defaultFadeIn)
+            .apply()
+    }
+}
 
 object AlarmStorage {
     private const val PREF = "alarms_pref"
@@ -48,7 +102,12 @@ object AlarmStorage {
                     minute = o.getInt("minute"),
                     enabled = o.getBoolean("enabled"),
                     daysMask = o.optInt("daysMask", 0),
-                    label = o.optString("label", "Будильник")
+                    label = o.optString("label", "Будильник"),
+                    soundUri = o.optString("soundUri", ""),
+                    soundTitle = o.optString("soundTitle", "Системный будильник"),
+                    snoozeMinutes = o.optInt("snoozeMinutes", 5),
+                    vibrate = o.optBoolean("vibrate", true),
+                    fadeIn = o.optBoolean("fadeIn", true)
                 )
             )
         }
@@ -65,6 +124,11 @@ object AlarmStorage {
                 put("enabled", it.enabled)
                 put("daysMask", it.daysMask)
                 put("label", it.label)
+                put("soundUri", it.soundUri)
+                put("soundTitle", it.soundTitle)
+                put("snoozeMinutes", it.snoozeMinutes)
+                put("vibrate", it.vibrate)
+                put("fadeIn", it.fadeIn)
             })
         }
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -93,7 +157,7 @@ object AlarmScheduler {
         }
     }
 
-    fun scheduleSnooze(context: Context, alarm: AlarmItem, minutes: Int = 5) {
+    fun scheduleSnooze(context: Context, alarm: AlarmItem, minutes: Int) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context, alarm)
         val triggerAt = System.currentTimeMillis() + minutes * 60_000L
@@ -117,6 +181,11 @@ object AlarmScheduler {
             putExtra("minute", alarm.minute)
             putExtra("daysMask", alarm.daysMask)
             putExtra("label", alarm.label)
+            putExtra("soundUri", alarm.soundUri)
+            putExtra("soundTitle", alarm.soundTitle)
+            putExtra("snoozeMinutes", alarm.snoozeMinutes)
+            putExtra("vibrate", alarm.vibrate)
+            putExtra("fadeIn", alarm.fadeIn)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -152,30 +221,168 @@ object AlarmScheduler {
 }
 
 object AlarmSoundController {
-    private var ringtone: Ringtone? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var synthThread: Thread? = null
+    @Volatile private var synthRunning = false
+    private val fadeHandler = Handler(Looper.getMainLooper())
+    private var fadeRunnable: Runnable? = null
 
-    fun start(context: Context) {
+    fun start(context: Context, soundUri: String, vibrate: Boolean, fadeIn: Boolean) {
         stop(context)
+        val appCtx = context.applicationContext
 
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-
-        ringtone = RingtoneManager.getRingtone(context.applicationContext, uri).apply {
-            audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            play()
+        if (soundUri != "silent") {
+            if (soundUri == "synth") {
+                startSynth()
+            } else {
+                startMediaPlayer(appCtx, soundUri, fadeIn)
+            }
         }
 
-        val vibrator = getVibrator(context)
-        vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 500), 0))
+        if (vibrate) {
+            val vibrator = getVibrator(appCtx)
+            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 800, 500), 0))
+        }
+    }
+
+    private fun startMediaPlayer(context: Context, soundUri: String, fadeIn: Boolean) {
+        var uri: Uri? = if (soundUri.isNotBlank()) Uri.parse(soundUri) else null
+        if (uri == null) {
+            uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }
+        try {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            mp.setDataSource(context, uri)
+            mp.isLooping = true
+            mp.prepare()
+            if (fadeIn) {
+                mp.setVolume(0.1f, 0.1f)
+                val startTime = System.currentTimeMillis()
+                val runnable = object : Runnable {
+                    override fun run() {
+                        val p = mediaPlayer ?: return
+                        val elapsed = (System.currentTimeMillis() - startTime) / 1000f
+                        val vol = (0.1f + (elapsed / 15f) * 0.9f).coerceAtMost(1f)
+                        try { p.setVolume(vol, vol) } catch (_: Exception) {}
+                        if (vol < 1f) fadeHandler.postDelayed(this, 300)
+                    }
+                }
+                fadeRunnable = runnable
+                fadeHandler.post(runnable)
+            } else {
+                mp.setVolume(1f, 1f)
+            }
+            mp.start()
+            mediaPlayer = mp
+        } catch (_: Exception) {
+            try {
+                val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                if (fallback != null) {
+                    val mp = MediaPlayer()
+                    mp.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    mp.setDataSource(context, fallback)
+                    mp.isLooping = true
+                    mp.prepare()
+                    mp.start()
+                    mediaPlayer = mp
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun startSynth() {
+        synthRunning = true
+        val sampleRate = 22050
+        val bufferSize = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(4096)
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(bufferSize)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+        synthThread = Thread {
+            try {
+                track.play()
+                val freqs = doubleArrayOf(880.0, 1108.73, 1318.51, 0.0)
+                val noteSamples = sampleRate * 220 / 1000
+                val silenceSamples = sampleRate * 180 / 1000
+                val chunk = ShortArray(512)
+                var phase = 0.0
+                while (synthRunning) {
+                    for (f in freqs) {
+                        if (!synthRunning) break
+                        val count = if (f == 0.0) silenceSamples else noteSamples
+                        var written = 0
+                        while (written < count && synthRunning) {
+                            val n = minOf(chunk.size, count - written)
+                            for (i in 0 until n) {
+                                val env = if (f == 0.0) 0.0 else {
+                                    val pos = (written + i).toDouble() / count
+                                    if (pos < 0.08) pos / 0.08
+                                    else if (pos > 0.85) (1.0 - pos) / 0.15
+                                    else 1.0
+                                }
+                                val sample = if (f == 0.0) 0.0 else sin(phase) * env * 0.45
+                                chunk[i] = (sample * Short.MAX_VALUE).toInt().toShort()
+                                phase += 2.0 * PI * f / sampleRate
+                            }
+                            track.write(chunk, 0, n)
+                            written += n
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { track.stop() } catch (_: Exception) {}
+                try { track.release() } catch (_: Exception) {}
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun stop(context: Context) {
-        ringtone?.stop()
-        ringtone = null
-        getVibrator(context).cancel()
+        fadeRunnable?.let { fadeHandler.removeCallbacks(it) }
+        fadeRunnable = null
+        try { mediaPlayer?.stop() } catch (_: Exception) {}
+        try { mediaPlayer?.release() } catch (_: Exception) {}
+        mediaPlayer = null
+
+        synthRunning = false
+        synthThread?.interrupt()
+        synthThread = null
+
+        getVibrator(context.applicationContext).cancel()
         RingActivity.finishIfOpen()
     }
 
@@ -206,8 +413,25 @@ class AlarmReceiver : BroadcastReceiver() {
         val daysMask = intent.getIntExtra("daysMask", 0)
         val label = intent.getStringExtra("label") ?: "Будильник"
         val id = intent.getIntExtra("id", 0)
+        val soundUri = intent.getStringExtra("soundUri") ?: ""
+        val soundTitle = intent.getStringExtra("soundTitle") ?: "Системный будильник"
+        val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 5)
+        val vibrate = intent.getBooleanExtra("vibrate", true)
+        val fadeIn = intent.getBooleanExtra("fadeIn", true)
 
-        val alarm = AlarmItem(id, hour, minute, true, daysMask, label)
+        val alarm = AlarmItem(
+            id = id,
+            hour = hour,
+            minute = minute,
+            enabled = true,
+            daysMask = daysMask,
+            label = label,
+            soundUri = soundUri,
+            soundTitle = soundTitle,
+            snoozeMinutes = snoozeMinutes,
+            vibrate = vibrate,
+            fadeIn = fadeIn
+        )
 
         when (intent.action) {
             ACTION_STOP -> {
@@ -218,11 +442,11 @@ class AlarmReceiver : BroadcastReceiver() {
             ACTION_SNOOZE -> {
                 AlarmSoundController.stop(context)
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
-                AlarmScheduler.scheduleSnooze(context, alarm, 5)
+                AlarmScheduler.scheduleSnooze(context, alarm, snoozeMinutes)
             }
 
             ACTION_RING -> {
-                AlarmSoundController.start(context)
+                AlarmSoundController.start(context, soundUri, vibrate, fadeIn)
                 showNotification(context, alarm)
                 launchRingActivity(context, alarm)
                 AlarmScheduler.schedule(context, alarm)
@@ -242,6 +466,11 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("label", alarm.label)
             putExtra("id", alarm.id)
             putExtra("daysMask", alarm.daysMask)
+            putExtra("soundUri", alarm.soundUri)
+            putExtra("soundTitle", alarm.soundTitle)
+            putExtra("snoozeMinutes", alarm.snoozeMinutes)
+            putExtra("vibrate", alarm.vibrate)
+            putExtra("fadeIn", alarm.fadeIn)
         }
         try {
             context.startActivity(ringIntent)
@@ -271,6 +500,11 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("label", alarm.label)
             putExtra("id", alarm.id)
             putExtra("daysMask", alarm.daysMask)
+            putExtra("soundUri", alarm.soundUri)
+            putExtra("soundTitle", alarm.soundTitle)
+            putExtra("snoozeMinutes", alarm.snoozeMinutes)
+            putExtra("vibrate", alarm.vibrate)
+            putExtra("fadeIn", alarm.fadeIn)
         }
         val fullScreenPi = PendingIntent.getActivity(
             context,
@@ -293,7 +527,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPi, true)
-            .addAction(0, "Отложить 5 мин", snoozePi)
+            .addAction(0, "Отложить ${alarm.snoozeMinutes} мин", snoozePi)
             .addAction(0, "Выключить", stopPi)
             .build()
 
@@ -313,6 +547,11 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra("minute", alarm.minute)
             putExtra("daysMask", alarm.daysMask)
             putExtra("label", alarm.label)
+            putExtra("soundUri", alarm.soundUri)
+            putExtra("soundTitle", alarm.soundTitle)
+            putExtra("snoozeMinutes", alarm.snoozeMinutes)
+            putExtra("vibrate", alarm.vibrate)
+            putExtra("fadeIn", alarm.fadeIn)
         }
         return PendingIntent.getBroadcast(
             context,

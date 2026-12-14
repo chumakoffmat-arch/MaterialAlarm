@@ -1,37 +1,128 @@
 package com.example.materialalarm
-import androidx.activity.compose.rememberLauncherForActivityResult
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
 import java.util.Calendar
 import java.util.Locale
+
+data class PaletteOption(val id: String, val name: String, val seed: Color)
+
+val PALETTES = listOf(
+    PaletteOption("violet", "Фиолетовый", Color(0xFF6750A4)),
+    PaletteOption("ocean", "Океан", Color(0xFF00629E)),
+    PaletteOption("forest", "Изумруд", Color(0xFF2E6C3B)),
+    PaletteOption("sunset", "Закат", Color(0xFFB45309)),
+    PaletteOption("rose", "Роза", Color(0xFFB3265A))
+)
+
+fun parseHexColor(input: String, fallback: Color): Color {
+    val clean = input.trim().removePrefix("#")
+    if (clean.length != 6) return fallback
+    return try {
+        Color(0xFF000000L or clean.toLong(16))
+    } catch (_: Exception) {
+        fallback
+    }
+}
+
+fun schemeFromSeed(seed: Color, dark: Boolean): ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val primary = if (dark) lerp(Color.White, seed, 0.65f) else seed
+    val onPrimary = if (dark) Color(0xFF1D192B) else Color.White
+    val primaryContainer = if (dark) lerp(Color.Black, seed, 0.55f) else lerp(Color.White, seed, 0.18f)
+    val onPrimaryContainer = if (dark) Color.White else lerp(Color.Black, seed, 0.85f)
+    val secondary = if (dark) lerp(Color.White, seed, 0.45f) else lerp(Color.Black, seed, 0.75f)
+    val secondaryContainer = if (dark) lerp(Color.Black, seed, 0.35f) else lerp(Color.White, seed, 0.25f)
+    val onSecondaryContainer = if (dark) Color.White else Color(0xFF1D192B)
+
+    return base.copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = if (dark) lerp(Color.White, seed, 0.5f) else lerp(seed, Color(0xFFFFB870), 0.5f),
+        surfaceTint = primary
+    )
+}
+
+fun buildAlarmColorScheme(context: Context, settings: AppSettings, systemDark: Boolean): ColorScheme {
+    val dark = when (settings.themeMode) {
+        1 -> false
+        2 -> true
+        else -> systemDark
+    }
+    val baseScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.useDynamicColor) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        val seed = if (settings.paletteId == "custom") {
+            parseHexColor(settings.customHex, Color(0xFF6750A4))
+        } else {
+            PALETTES.firstOrNull { it.id == settings.paletteId }?.seed ?: Color(0xFF6750A4)
+        }
+        schemeFromSeed(seed, dark)
+    }
+    return if (dark && settings.pureBlack) {
+        baseScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0A0A0C),
+            surfaceContainer = Color(0xFF121214),
+            surfaceContainerHigh = Color(0xFF1A1A1D),
+            surfaceContainerHighest = Color(0xFF252528)
+        )
+    } else baseScheme
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,25 +134,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-fun rememberMaterial3ColorScheme(): ColorScheme {
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    return when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (dark) dynamicDarkColorScheme(context)
-            else dynamicLightColorScheme(context)
-        }
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaterialAlarmApp() {
     val context = LocalContext.current
-    val colorScheme = rememberMaterial3ColorScheme()
+    val systemDark = isSystemInDarkTheme()
+    var settings by remember { mutableStateOf(AppSettingsStorage.load(context)) }
+    val colorScheme = remember(settings, systemDark) {
+        buildAlarmColorScheme(context, settings, systemDark)
+    }
+
+    fun updateSettings(newSettings: AppSettings) {
+        settings = newSettings
+        AppSettingsStorage.save(context, newSettings)
+    }
 
     val notifPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -78,6 +164,8 @@ fun MaterialAlarmApp() {
 
     var alarms by remember { mutableStateOf(AlarmStorage.load(context)) }
     var showDialog by remember { mutableStateOf(false) }
+    var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
 
     fun updateAlarms(newList: List<AlarmItem>) {
         alarms = newList
@@ -86,95 +174,121 @@ fun MaterialAlarmApp() {
     }
 
     MaterialTheme(colorScheme = colorScheme) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            "Мой будильник",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        )
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
-                )
-            },
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = { showDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить")
-                }
-            }
-        ) { padding ->
-            if (alarms.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Нажми +, чтобы добавить первый будильник",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
-                ) {
-                    items(alarms, key = { it.id }) { alarm ->
-                        AlarmCard(
-                            alarm = alarm,
-                            onToggle = { enabled ->
-                                updateAlarms(
-                                    alarms.map {
-                                        if (it.id == alarm.id) it.copy(enabled = enabled) else it
-                                    }
-                                )
-                            },
-                            onDelete = {
-                                AlarmScheduler.cancel(context, alarm)
-                                updateAlarms(alarms.filterNot { it.id == alarm.id })
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (showDialog) {
-            AddAlarmDialog(
-                onDismiss = { showDialog = false },
-                onAdd = { hour, minute, daysMask, label ->
-                    val newAlarm = AlarmItem(
-                        id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
-                        hour = hour,
-                        minute = minute,
-                        enabled = true,
-                        daysMask = daysMask,
-                        label = label.ifBlank { "Будильник" }
-                    )
-                    updateAlarms(alarms + newAlarm)
-                    showDialog = false
-                }
+        if (showSettings) {
+            BackHandler { showSettings = false }
+            SettingsScreen(
+                settings = settings,
+                onSettingsChange = { updateSettings(it) },
+                onClose = { showSettings = false }
             )
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                "Мой будильник",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            )
+                        },
+                        actions = {
+                            IconButton(onClick = { showSettings = true }) {
+                                Icon(Icons.Default.Settings, contentDescription = "Настройки")
+                            }
+                        },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        )
+                    )
+                },
+                floatingActionButton = {
+                    FloatingActionButton(
+                        onClick = {
+                            editingAlarm = null
+                            showDialog = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Добавить")
+                    }
+                }
+            ) { padding ->
+                if (alarms.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Нажми +, чтобы добавить первый будильник",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
+                    ) {
+                        items(alarms, key = { it.id }) { alarm ->
+                            AlarmCard(
+                                alarm = alarm,
+                                onClick = {
+                                    editingAlarm = alarm
+                                    showDialog = true
+                                },
+                                onToggle = { enabled ->
+                                    updateAlarms(
+                                        alarms.map {
+                                            if (it.id == alarm.id) it.copy(enabled = enabled) else it
+                                        }
+                                    )
+                                },
+                                onDelete = {
+                                    AlarmScheduler.cancel(context, alarm)
+                                    updateAlarms(alarms.filterNot { it.id == alarm.id })
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showDialog) {
+                AddAlarmDialog(
+                    initialAlarm = editingAlarm,
+                    settings = settings,
+                    onDismiss = {
+                        showDialog = false
+                        editingAlarm = null
+                    },
+                    onSave = { item ->
+                        val existing = alarms.firstOrNull { it.id == item.id }
+                        val newList = if (existing != null) {
+                            AlarmScheduler.cancel(context, existing)
+                            alarms.map { if (it.id == item.id) item else it }
+                        } else {
+                            alarms + item
+                        }
+                        updateAlarms(newList)
+                        showDialog = false
+                        editingAlarm = null
+                    }
+                )
+            }
         }
     }
 }
@@ -182,10 +296,12 @@ fun MaterialAlarmApp() {
 @Composable
 fun AlarmCard(
     alarm: AlarmItem,
+    onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
     ElevatedCard(
+        onClick = onClick,
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = if (alarm.enabled)
@@ -202,12 +318,7 @@ fun AlarmCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = String.format(
-                        Locale.getDefault(),
-                        "%02d:%02d",
-                        alarm.hour,
-                        alarm.minute
-                    ),
+                    text = String.format(Locale.getDefault(), "%02d:%02d", alarm.hour, alarm.minute),
                     fontSize = 42.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (alarm.enabled)
@@ -223,6 +334,11 @@ fun AlarmCard(
                         else append(daysText(alarm.daysMask))
                     },
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Звук: ${alarm.soundTitle} • Отложить: ${alarm.snoozeMinutes} мин",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -244,34 +360,74 @@ fun AlarmCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAlarmDialog(
+    initialAlarm: AlarmItem?,
+    settings: AppSettings,
     onDismiss: () -> Unit,
-    onAdd: (hour: Int, minute: Int, daysMask: Int, label: String) -> Unit
+    onSave: (AlarmItem) -> Unit
 ) {
+    val context = LocalContext.current
     val state = rememberTimePickerState(
-        initialHour = 7,
-        initialMinute = 0,
+        initialHour = initialAlarm?.hour ?: 7,
+        initialMinute = initialAlarm?.minute ?: 0,
         is24Hour = true
     )
-    var label by remember { mutableStateOf("Будильник") }
-    var daysMask by remember { mutableStateOf(0) }
+    var label by remember { mutableStateOf(initialAlarm?.label ?: "Будильник") }
+    var daysMask by remember { mutableStateOf(initialAlarm?.daysMask ?: 0) }
+    var soundUri by remember { mutableStateOf(initialAlarm?.soundUri ?: "") }
+    var soundTitle by remember { mutableStateOf(initialAlarm?.soundTitle ?: "Системный будильник") }
+    var snoozeMinutes by remember { mutableStateOf(initialAlarm?.snoozeMinutes ?: settings.defaultSnooze) }
+    var vibrate by remember { mutableStateOf(initialAlarm?.vibrate ?: settings.defaultVibrate) }
+    var fadeIn by remember { mutableStateOf(initialAlarm?.fadeIn ?: settings.defaultFadeIn) }
+    var showSoundPicker by remember { mutableStateOf(false) }
+
     val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-    Dialog(onDismissRequest = onDismiss) {
+    val systemRingtonePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val data = res.data
+            val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (uri == null) {
+                soundUri = "silent"
+                soundTitle = "Только вибрация"
+            } else {
+                val title = RingtoneManager.getRingtone(context, uri)?.getTitle(context) ?: "Свой звук"
+                soundUri = uri.toString()
+                soundTitle = title
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
             tonalElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .padding(12.dp)
+                .fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "Новый будильник",
+                    if (initialAlarm == null) "Новый будильник" else "Изменить будильник",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 TimePicker(state = state)
                 Spacer(Modifier.height(8.dp))
 
@@ -303,6 +459,47 @@ fun AddAlarmDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Spacer(Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showSoundPicker = true },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Мелодия: $soundTitle", maxLines = 1)
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Вибрация", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Плавная громкость", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = fadeIn, onCheckedChange = { fadeIn = it })
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Text("Отложить на:", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 10, 15).forEach { m ->
+                        FilterChip(
+                            selected = snoozeMinutes == m,
+                            onClick = { snoozeMinutes = m },
+                            label = { Text("$m мин") }
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(16.dp))
 
                 Row(
@@ -312,18 +509,287 @@ fun AddAlarmDialog(
                     TextButton(onClick = onDismiss) { Text("Отмена") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { onAdd(state.hour, state.minute, daysMask, label) },
+                        onClick = {
+                            val id = initialAlarm?.id ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                            onSave(
+                                AlarmItem(
+                                    id = id,
+                                    hour = state.hour,
+                                    minute = state.minute,
+                                    enabled = initialAlarm?.enabled ?: true,
+                                    daysMask = daysMask,
+                                    label = label.ifBlank { "Будильник" },
+                                    soundUri = soundUri,
+                                    soundTitle = soundTitle,
+                                    snoozeMinutes = snoozeMinutes,
+                                    vibrate = vibrate,
+                                    fadeIn = fadeIn
+                                )
+                            )
+                        },
                         shape = RoundedCornerShape(16.dp)
                     ) { Text("Сохранить") }
                 }
             }
         }
     }
+
+    if (showSoundPicker) {
+        Dialog(onDismissRequest = { showSoundPicker = false }) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("Выбор мелодии", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(
+                        onClick = {
+                            soundUri = ""
+                            soundTitle = "Системный будильник"
+                            showSoundPicker = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Системный будильник") }
+                    TextButton(
+                        onClick = {
+                            soundUri = "synth"
+                            soundTitle = "Встроенная мелодия"
+                            showSoundPicker = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Встроенная мелодия (синтез)") }
+                    TextButton(
+                        onClick = {
+                            soundUri = "silent"
+                            soundTitle = "Только вибрация"
+                            showSoundPicker = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Только вибрация") }
+                    TextButton(
+                        onClick = {
+                            showSoundPicker = false
+                            val existing = if (soundUri.startsWith("content://")) Uri.parse(soundUri) else null
+                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Мелодия будильника")
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                            }
+                            try {
+                                systemRingtonePicker.launch(intent)
+                            } catch (_: Exception) {}
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Выбрать из звуков телефона...") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    onClose: () -> Unit
+) {
+    var customHexInput by remember { mutableStateOf(settings.customHex) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Оформление и звук", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Тема", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Система", 1 to "Светлая", 2 to "Тёмная").forEach { (mode, name) ->
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { onSettingsChange(settings.copy(themeMode = mode)) },
+                                label = { Text(name) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Material You (динамические цвета)")
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                                Text(
+                                    "Доступно только на Android 12+",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = settings.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(useDynamicColor = it))
+                            }
+                        )
+                    }
+                }
+            }
+
+            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Цветовая палитра", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Работает, когда Material You выключен",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        PALETTES.forEach { p ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(p.seed)
+                                        .border(
+                                            width = if (settings.paletteId == p.id) 3.dp else 1.dp,
+                                            color = if (settings.paletteId == p.id)
+                                                MaterialTheme.colorScheme.onSurface
+                                            else
+                                                MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            onSettingsChange(settings.copy(paletteId = p.id))
+                                        }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(p.name, fontSize = 10.sp)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = customHexInput,
+                        onValueChange = { customHexInput = it },
+                        label = { Text("Свой цвет (HEX, например #00BCD4)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val normalized = if (customHexInput.startsWith("#")) customHexInput else "#$customHexInput"
+                            onSettingsChange(
+                                settings.copy(
+                                    paletteId = "custom",
+                                    customHex = normalized,
+                                    useDynamicColor = false
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Применить свой цвет")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Чистый чёрный фон (AMOLED)")
+                        Switch(
+                            checked = settings.pureBlack,
+                            onCheckedChange = { onSettingsChange(settings.copy(pureBlack = it)) }
+                        )
+                    }
+                }
+            }
+
+            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Звук по умолчанию", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Пауза «Отложить» для новых будильников:", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(5, 10, 15).forEach { m ->
+                            FilterChip(
+                                selected = settings.defaultSnooze == m,
+                                onClick = { onSettingsChange(settings.copy(defaultSnooze = m)) },
+                                label = { Text("$m мин") }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Вибрация")
+                        Switch(
+                            checked = settings.defaultVibrate,
+                            onCheckedChange = { onSettingsChange(settings.copy(defaultVibrate = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Плавное нарастание громкости")
+                        Switch(
+                            checked = settings.defaultFadeIn,
+                            onCheckedChange = { onSettingsChange(settings.copy(defaultFadeIn = it)) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 }
 
 @Composable
-fun RingActivityScreen(hour: Int, minute: Int, label: String, onStop: () -> Unit, onSnooze: () -> Unit) {
-    val colorScheme = rememberMaterial3ColorScheme()
+fun RingActivityScreen(
+    hour: Int,
+    minute: Int,
+    label: String,
+    snoozeMinutes: Int,
+    colorScheme: ColorScheme,
+    onStop: () -> Unit,
+    onSnooze: () -> Unit
+) {
     val now = remember { Calendar.getInstance() }
     val currentHour = if (hour < 0) now.get(Calendar.HOUR_OF_DAY) else hour
     val currentMinute = if (minute < 0) now.get(Calendar.MINUTE) else minute
@@ -379,7 +845,7 @@ fun RingActivityScreen(hour: Int, minute: Int, label: String, onStop: () -> Unit
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Text("Отложить на 5 минут", fontSize = 18.sp)
+                        Text("Отложить на $snoozeMinutes минут", fontSize = 18.sp)
                     }
                     Button(
                         onClick = onStop,
@@ -415,46 +881,74 @@ class RingActivity : ComponentActivity() {
         val label = intent.getStringExtra("label") ?: "Будильник"
         val id = intent.getIntExtra("id", 0)
         val daysMask = intent.getIntExtra("daysMask", 0)
+        val soundUri = intent.getStringExtra("soundUri") ?: ""
+        val soundTitle = intent.getStringExtra("soundTitle") ?: "Системный будильник"
+        val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 5)
+        val vibrate = intent.getBooleanExtra("vibrate", true)
+        val fadeIn = intent.getBooleanExtra("fadeIn", true)
+
+        val settings = AppSettingsStorage.load(this)
+        val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val systemDark = uiMode == Configuration.UI_MODE_NIGHT_YES
+        val scheme = buildAlarmColorScheme(this, settings, systemDark)
 
         setContent {
             RingActivityScreen(
                 hour = hour,
                 minute = minute,
                 label = label,
+                snoozeMinutes = snoozeMinutes,
+                colorScheme = scheme,
                 onStop = {
                     AlarmSoundController.stop(this)
-                    sendStopBroadcast(id, hour, minute, daysMask, label)
+                    sendStopBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn)
                     finish()
                 },
                 onSnooze = {
                     AlarmSoundController.stop(this)
-                    sendSnoozeBroadcast(id, hour, minute, daysMask, label)
+                    sendSnoozeBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn)
                     finish()
                 }
             )
         }
     }
 
-    private fun sendStopBroadcast(id: Int, hour: Int, minute: Int, mask: Int, label: String) {
-        val i = android.content.Intent(this, AlarmReceiver::class.java).apply {
+    private fun sendStopBroadcast(
+        id: Int, hour: Int, minute: Int, mask: Int, label: String,
+        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean
+    ) {
+        val i = Intent(this, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_STOP
             putExtra("id", id)
             putExtra("hour", hour)
             putExtra("minute", minute)
             putExtra("daysMask", mask)
             putExtra("label", label)
+            putExtra("soundUri", soundUri)
+            putExtra("soundTitle", soundTitle)
+            putExtra("snoozeMinutes", snoozeMinutes)
+            putExtra("vibrate", vibrate)
+            putExtra("fadeIn", fadeIn)
         }
         sendBroadcast(i)
     }
 
-    private fun sendSnoozeBroadcast(id: Int, hour: Int, minute: Int, mask: Int, label: String) {
-        val i = android.content.Intent(this, AlarmReceiver::class.java).apply {
+    private fun sendSnoozeBroadcast(
+        id: Int, hour: Int, minute: Int, mask: Int, label: String,
+        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean
+    ) {
+        val i = Intent(this, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_SNOOZE
             putExtra("id", id)
             putExtra("hour", hour)
             putExtra("minute", minute)
             putExtra("daysMask", mask)
             putExtra("label", label)
+            putExtra("soundUri", soundUri)
+            putExtra("soundTitle", soundTitle)
+            putExtra("snoozeMinutes", snoozeMinutes)
+            putExtra("vibrate", vibrate)
+            putExtra("fadeIn", fadeIn)
         }
         sendBroadcast(i)
     }
