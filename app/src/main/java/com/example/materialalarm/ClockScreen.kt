@@ -367,9 +367,9 @@ fun WeatherCard(
                         }
                     }
 
-                    if (errorMsg != null) {
+                    errorMsg?.let { msg ->
                         Text(
-                            text = errorMsg,
+                            text = msg,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -474,8 +474,8 @@ fun WeatherCityDialog(
                     Text(if (searching) "Ищу..." else "Найти")
                 }
 
-                if (error != null) {
-                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                error?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
 
                 LazyColumn(
