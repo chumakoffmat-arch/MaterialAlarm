@@ -259,7 +259,7 @@ object AlarmSoundController {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             )
-            mp.setDataSource(context, uri)
+            mp.setDataSource(context, uri ?: return)
             mp.isLooping = true
             mp.prepare()
             if (fadeIn) {
