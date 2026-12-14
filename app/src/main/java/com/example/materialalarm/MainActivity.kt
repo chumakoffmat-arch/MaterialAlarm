@@ -203,6 +203,8 @@ fun MaterialAlarmApp() {
         label = "bgPhase"
     )
 
+    val hasCustomBg = settings.liquidGlass || settings.wallpaperType != "default"
+
     fun updateSettings(newSettings: AppSettings) {
         settings = newSettings
         AppSettingsStorage.save(context, newSettings)
@@ -246,9 +248,7 @@ fun MaterialAlarmApp() {
     ) {
         MaterialTheme(colorScheme = colorScheme) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (settings.liquidGlass) {
-                    LiquidGlassBackground(phase = bgPhase)
-                }
+                AppBackground(settings = settings, phase = bgPhase, sheenPhase = sheenPhase)
 
                 if (showSettings) {
                     BackHandler { showSettings = false }
@@ -259,7 +259,7 @@ fun MaterialAlarmApp() {
                     )
                 } else {
                     Scaffold(
-                        containerColor = if (settings.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+                        containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.background,
                         topBar = {
                             CenterAlignedTopAppBar(
                                 title = {
@@ -279,7 +279,7 @@ fun MaterialAlarmApp() {
                                     }
                                 },
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = if (settings.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.background
+                                    containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.background
                                 )
                             )
                         },
@@ -897,10 +897,25 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val isGlass = settings.liquidGlass
+    val transparentBg = settings.liquidGlass || settings.wallpaperType != "default"
     var customHexInput by remember { mutableStateOf(settings.customHex) }
 
+    val pickWallpaper = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onSettingsChange(settings.copy(wallpaperType = "static", wallpaperUri = uri.toString()))
+        }
+    }
+
     Scaffold(
-        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = if (transparentBg) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Оформление и звук", fontWeight = FontWeight.Bold) },
@@ -910,7 +925,7 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background
+                    containerColor = if (transparentBg) Color.Transparent else MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -937,6 +952,96 @@ fun SettingsScreen(
                             onClick = { onSettingsChange(settings.copy(liquidGlass = true)) },
                             label = { Text("Liquid Glass") }
                         )
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Обои приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = settings.wallpaperType == "default",
+                            onClick = { onSettingsChange(settings.copy(wallpaperType = "default")) },
+                            label = { Text("Стандарт") }
+                        )
+                        FilterChip(
+                            selected = settings.wallpaperType == "live",
+                            onClick = { onSettingsChange(settings.copy(wallpaperType = "live")) },
+                            label = { Text("Живые") }
+                        )
+                        FilterChip(
+                            selected = settings.wallpaperType == "static",
+                            onClick = {
+                                if (settings.wallpaperUri.isNotBlank()) {
+                                    onSettingsChange(settings.copy(wallpaperType = "static"))
+                                } else {
+                                    pickWallpaper.launch(arrayOf("image/*"))
+                                }
+                            },
+                            label = { Text("Картинка") }
+                        )
+                    }
+
+                    if (settings.wallpaperType == "live") {
+                        Text("Стиль живых обоев:", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Аврора", 1 to "Океан", 2 to "Космос").forEach { (style, name) ->
+                                FilterChip(
+                                    selected = settings.liveWallpaperStyle == style,
+                                    onClick = { onSettingsChange(settings.copy(liveWallpaperStyle = style)) },
+                                    label = { Text(name) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (settings.wallpaperType == "static") {
+                        OutlinedButton(
+                            onClick = { pickWallpaper.launch(arrayOf("image/*")) },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (settings.wallpaperUri.isBlank()) "Выбрать картинку из галереи" else "Сменить картинку")
+                        }
+                        if (settings.wallpaperUri.isNotBlank()) {
+                            TextButton(
+                                onClick = { onSettingsChange(settings.copy(wallpaperUri = "", wallpaperType = "default")) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Убрать картинку", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Снегопад во всём приложении", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Анимация снега поверх интерфейса", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = settings.snowEnabled,
+                            onCheckedChange = { onSettingsChange(settings.copy(snowEnabled = it)) }
+                        )
+                    }
+                    if (settings.snowEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Легкий", 1 to "Средний", 2 to "Сильный").forEach { (i, name) ->
+                                FilterChip(
+                                    selected = settings.snowIntensity == i,
+                                    onClick = { onSettingsChange(settings.copy(snowIntensity = i)) },
+                                    label = { Text(name) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1192,10 +1297,11 @@ fun RingActivityScreen(
     snoozeMinutes: Int,
     isTimer: Boolean,
     colorScheme: ColorScheme,
-    liquidGlass: Boolean,
+    settings: AppSettings,
     onStop: () -> Unit,
     onSnooze: () -> Unit
 ) {
+    val liquidGlass = settings.liquidGlass
     val now = remember { Calendar.getInstance() }
     val currentHour = if (hour < 0) now.get(Calendar.HOUR_OF_DAY) else hour
     val currentMinute = if (minute < 0) now.get(Calendar.MINUTE) else minute
@@ -1212,9 +1318,7 @@ fun RingActivityScreen(
     ) {
         MaterialTheme(colorScheme = colorScheme) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (liquidGlass) {
-                    LiquidGlassBackground(phase = bgPhase)
-                }
+                AppBackground(settings = settings, phase = bgPhase, sheenPhase = 0.6f)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = if (liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surface
@@ -1282,6 +1386,13 @@ fun RingActivityScreen(
                         }
                     }
                 }
+
+                if (settings.snowEnabled) {
+                    SnowOverlay(
+                        intensity = settings.snowIntensity,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
@@ -1326,7 +1437,7 @@ class RingActivity : ComponentActivity() {
                 snoozeMinutes = snoozeMinutes,
                 isTimer = isTimer,
                 colorScheme = scheme,
-                liquidGlass = settings.liquidGlass,
+                settings = settings,
                 onStop = {
                     AlarmSoundController.stop(this)
                     sendStopBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn, isTimer)

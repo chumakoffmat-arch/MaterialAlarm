@@ -59,7 +59,12 @@ data class AppSettings(
     val showAnalogWorld: Boolean = true,
     val analogStyle: Int = 0,
     val appIcon: String = "default",
-    val liquidGlass: Boolean = false
+    val liquidGlass: Boolean = false,
+    val wallpaperType: String = "default",
+    val wallpaperUri: String = "",
+    val liveWallpaperStyle: Int = 0,
+    val snowEnabled: Boolean = false,
+    val snowIntensity: Int = 1
 )
 
 object AppSettingsStorage {
@@ -82,7 +87,12 @@ object AppSettingsStorage {
             showAnalogWorld = p.getBoolean("showAnalogWorld", true),
             analogStyle = p.getInt("analogStyle", 0),
             appIcon = p.getString("appIcon", "default") ?: "default",
-            liquidGlass = p.getBoolean("liquidGlass", false)
+            liquidGlass = p.getBoolean("liquidGlass", false),
+            wallpaperType = p.getString("wallpaperType", "default") ?: "default",
+            wallpaperUri = p.getString("wallpaperUri", "") ?: "",
+            liveWallpaperStyle = p.getInt("liveWallpaperStyle", 0),
+            snowEnabled = p.getBoolean("snowEnabled", false),
+            snowIntensity = p.getInt("snowIntensity", 1)
         )
     }
 
@@ -103,6 +113,11 @@ object AppSettingsStorage {
             .putInt("analogStyle", s.analogStyle)
             .putString("appIcon", s.appIcon)
             .putBoolean("liquidGlass", s.liquidGlass)
+            .putString("wallpaperType", s.wallpaperType)
+            .putString("wallpaperUri", s.wallpaperUri)
+            .putInt("liveWallpaperStyle", s.liveWallpaperStyle)
+            .putBoolean("snowEnabled", s.snowEnabled)
+            .putInt("snowIntensity", s.snowIntensity)
             .apply()
     }
 }

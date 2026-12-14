@@ -1,5 +1,11 @@
 package com.example.materialalarm
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -143,6 +149,52 @@ fun ClockScreen(
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showCityDialog by remember { mutableStateOf(false) }
+    var locatingGps by remember { mutableStateOf(false) }
+
+    val locLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        scope.launch {
+            locatingGps = true
+            errorMsg = null
+            val detected = LocationHelper.resolveLocation(context, allowGps = granted)
+            locatingGps = false
+            if (detected != null) {
+                savedCity = detected
+                WeatherStorage.saveCity(context, detected)
+            } else {
+                errorMsg = "Не удалось определить местоположение"
+            }
+        }
+    }
+
+    val requestMyLocation: () -> Unit = {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            scope.launch {
+                locatingGps = true
+                errorMsg = null
+                val detected = LocationHelper.resolveLocation(context, allowGps = true)
+                locatingGps = false
+                if (detected != null) {
+                    savedCity = detected
+                    WeatherStorage.saveCity(context, detected)
+                } else {
+                    errorMsg = "Не удалось определить местоположение"
+                }
+            }
+        } else {
+            locLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
 
     fun refreshWeather(city: SavedCity = savedCity) {
         scope.launch {
@@ -271,6 +323,8 @@ fun ClockScreen(
     if (showCityDialog) {
         WeatherCityDialog(
             currentCity = savedCity.name,
+            locating = locatingGps,
+            onUseMyLocation = requestMyLocation,
             onDismiss = { showCityDialog = false },
             onSelect = { newCity ->
                 savedCity = newCity
@@ -407,6 +461,8 @@ fun WeatherCard(
 @Composable
 fun WeatherCityDialog(
     currentCity: String,
+    locating: Boolean = false,
+    onUseMyLocation: () -> Unit = {},
     onDismiss: () -> Unit,
     onSelect: (SavedCity) -> Unit
 ) {
@@ -414,7 +470,6 @@ fun WeatherCityDialog(
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<GeoCity>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
-    var locating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -436,24 +491,12 @@ fun WeatherCityDialog(
                 )
 
                 Button(
-                    onClick = {
-                        scope.launch {
-                            locating = true
-                            error = null
-                            val detected = WeatherApi.detectByIp()
-                            locating = false
-                            if (detected != null) {
-                                onSelect(detected)
-                            } else {
-                                error = "Не удалось определить местоположение"
-                            }
-                        }
-                    },
+                    onClick = onUseMyLocation,
                     enabled = !locating,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (locating) "Определяю..." else "📍 Моё местоположение (по сети)")
+                    Text(if (locating) "Определяю..." else "📍 Моё местоположение (GPS / сеть)")
                 }
 
                 OutlinedTextField(

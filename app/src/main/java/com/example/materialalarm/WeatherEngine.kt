@@ -100,7 +100,19 @@ object WeatherApi {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
             "&timezone=auto&forecast_days=5"
 
-        val json = JSONObject(httpGet(url))
+        var raw = ""
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                raw = httpGet(url)
+                if (raw.isNotBlank()) break
+            } catch (e: Exception) {
+                lastErr = e
+                Thread.sleep(600L * attempt)
+            }
+        }
+        if (raw.isBlank()) throw lastErr ?: Exception("Пустой ответ сервера погоды")
+        val json = JSONObject(raw)
         val cur = json.getJSONObject("current")
         val daily = json.getJSONObject("daily")
 
@@ -155,7 +167,19 @@ object WeatherApi {
     suspend fun searchCities(query: String): List<GeoCity> = withContext(Dispatchers.IO) {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=6&language=ru&format=json"
-        val json = JSONObject(httpGet(url))
+        var raw = ""
+        var lastErr: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                raw = httpGet(url)
+                if (raw.isNotBlank()) break
+            } catch (e: Exception) {
+                lastErr = e
+                Thread.sleep(600L * attempt)
+            }
+        }
+        if (raw.isBlank()) throw lastErr ?: Exception("Пустой ответ сервера погоды")
+        val json = JSONObject(raw)
         val arr = json.optJSONArray("results") ?: return@withContext emptyList()
         val list = mutableListOf<GeoCity>()
         for (i in 0 until arr.length()) {
