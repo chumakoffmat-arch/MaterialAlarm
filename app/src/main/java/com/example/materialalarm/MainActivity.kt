@@ -198,7 +198,11 @@ fun MaterialAlarmApp() {
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                when (selectedTab) { 0 -> "Мой будильник"; 1 -> "Мировые часы"; else -> "Таймер" },
+                                when (selectedTab) {
+                                    0 -> "Мой будильник"
+                                    1 -> "Мировые часы"
+                                    else -> "Таймер"
+                                },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
                             )
@@ -227,84 +231,97 @@ fun MaterialAlarmApp() {
                             icon = { Icon(Icons.Default.Place, contentDescription = null) },
                             label = { Text("Часы") }
                         )
-                        NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }, label = { Text("Таймер") })
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
+                            label = { Text("Таймер") }
+                        )
                     }
                 },
                 floatingActionButton = {
-                    if (selectedTab <= 1) FloatingActionButton(
-                        onClick = {
-                            if (selectedTab == 0) {
-                                editingAlarm = null
-                                showDialog = true
-                            } else {
-                                showAddClockDialog = true
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Добавить")
+                    if (selectedTab <= 1) {
+                        FloatingActionButton(
+                            onClick = {
+                                if (selectedTab == 0) {
+                                    editingAlarm = null
+                                    showDialog = true
+                                } else {
+                                    showAddClockDialog = true
+                                }
+                            },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Добавить")
+                        }
                     }
                 }
             ) { padding ->
-                if (selectedTab == 0) {
-                    if (alarms.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(padding),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Нажми +, чтобы добавить первый будильник",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                when (selectedTab) {
+                    0 -> {
+                        if (alarms.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(padding),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "Нажми +, чтобы добавить первый будильник",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(padding)
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
-                        ) {
-                            items(alarms, key = { it.id }) { alarm ->
-                                AlarmCard(
-                                    alarm = alarm,
-                                    onClick = {
-                                        editingAlarm = alarm
-                                        showDialog = true
-                                    },
-                                    onToggle = { enabled ->
-                                        updateAlarms(
-                                            alarms.map {
-                                                if (it.id == alarm.id) it.copy(enabled = enabled) else it
-                                            }
-                                        )
-                                    },
-                                    onDelete = {
-                                        AlarmScheduler.cancel(context, alarm)
-                                        updateAlarms(alarms.filterNot { it.id == alarm.id })
-                                    }
-                                )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(padding)
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
+                            ) {
+                                items(alarms, key = { it.id }) { alarm ->
+                                    AlarmCard(
+                                        alarm = alarm,
+                                        onClick = {
+                                            editingAlarm = alarm
+                                            showDialog = true
+                                        },
+                                        onToggle = { enabled ->
+                                            updateAlarms(
+                                                alarms.map {
+                                                    if (it.id == alarm.id) it.copy(enabled = enabled) else it
+                                                }
+                                            )
+                                        },
+                                        onDelete = {
+                                            AlarmScheduler.cancel(context, alarm)
+                                            updateAlarms(alarms.filterNot { it.id == alarm.id })
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
-                } else if (selectedTab == 1) {
-                    ClockScreen(
-                        worldClocks = worldClocks,
-                        onDelete = { item ->
-                            updateWorldClocks(worldClocks.filterNot { it.id == item.id })
-                        },
-                        modifier = Modifier.padding(padding)
-                    )
+                    1 -> {
+                        ClockScreen(
+                            worldClocks = worldClocks,
+                            onDelete = { item ->
+                                updateWorldClocks(worldClocks.filterNot { it.id == item.id })
+                            },
+                            modifier = Modifier.padding(padding)
+                        )
+                    }
+                    else -> {
+                        TimerScreen(modifier = Modifier.padding(padding))
+                    }
                 }
             }
 
@@ -846,6 +863,7 @@ fun RingActivityScreen(
     minute: Int,
     label: String,
     snoozeMinutes: Int,
+    isTimer: Boolean,
     colorScheme: ColorScheme,
     onStop: () -> Unit,
     onSnooze: () -> Unit
@@ -876,7 +894,7 @@ fun RingActivityScreen(
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = String.format(Locale.getDefault(), "%02d:%02d", currentHour, currentMinute),
+                        text = if (isTimer) "00:00" else String.format(Locale.getDefault(), "%02d:%02d", currentHour, currentMinute),
                         fontSize = 80.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -884,7 +902,7 @@ fun RingActivityScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Пора вставать!",
+                        text = if (isTimer) "Время вышло!" else "Пора вставать!",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -905,7 +923,10 @@ fun RingActivityScreen(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Text("Отложить на $snoozeMinutes минут", fontSize = 18.sp)
+                        Text(
+                            if (isTimer) "Повторить 1 мин" else "Отложить на $snoozeMinutes минут",
+                            fontSize = 18.sp
+                        )
                     }
                     Button(
                         onClick = onStop,
@@ -946,6 +967,7 @@ class RingActivity : ComponentActivity() {
         val snoozeMinutes = intent.getIntExtra("snoozeMinutes", 5)
         val vibrate = intent.getBooleanExtra("vibrate", true)
         val fadeIn = intent.getBooleanExtra("fadeIn", true)
+        val isTimer = intent.getBooleanExtra("isTimer", false)
 
         val settings = AppSettingsStorage.load(this)
         val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -958,15 +980,16 @@ class RingActivity : ComponentActivity() {
                 minute = minute,
                 label = label,
                 snoozeMinutes = snoozeMinutes,
+                isTimer = isTimer,
                 colorScheme = scheme,
                 onStop = {
                     AlarmSoundController.stop(this)
-                    sendStopBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn)
+                    sendStopBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn, isTimer)
                     finish()
                 },
                 onSnooze = {
                     AlarmSoundController.stop(this)
-                    sendSnoozeBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn)
+                    sendSnoozeBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn, isTimer)
                     finish()
                 }
             )
@@ -975,7 +998,8 @@ class RingActivity : ComponentActivity() {
 
     private fun sendStopBroadcast(
         id: Int, hour: Int, minute: Int, mask: Int, label: String,
-        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean
+        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean,
+        isTimer: Boolean
     ) {
         val i = Intent(this, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_STOP
@@ -989,13 +1013,15 @@ class RingActivity : ComponentActivity() {
             putExtra("snoozeMinutes", snoozeMinutes)
             putExtra("vibrate", vibrate)
             putExtra("fadeIn", fadeIn)
+            putExtra("isTimer", isTimer)
         }
         sendBroadcast(i)
     }
 
     private fun sendSnoozeBroadcast(
         id: Int, hour: Int, minute: Int, mask: Int, label: String,
-        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean
+        soundUri: String, soundTitle: String, snoozeMinutes: Int, vibrate: Boolean, fadeIn: Boolean,
+        isTimer: Boolean
     ) {
         val i = Intent(this, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_SNOOZE
@@ -1009,6 +1035,7 @@ class RingActivity : ComponentActivity() {
             putExtra("snoozeMinutes", snoozeMinutes)
             putExtra("vibrate", vibrate)
             putExtra("fadeIn", fadeIn)
+            putExtra("isTimer", isTimer)
         }
         sendBroadcast(i)
     }
