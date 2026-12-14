@@ -23,6 +23,9 @@ fun AnalogClock(
     surfaceColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     onSurfaceColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val secColor = if (style == 2) tertiaryColor else primaryColor
+
     val hour = time.hour
     val minute = time.minute
     val second = time.second + time.nano / 1_000_000_000f
@@ -44,7 +47,6 @@ fun AnalogClock(
             )
         }
 
-        // Фон и обводка
         if (style != 1) {
             drawCircle(color = surfaceColor.copy(alpha = 0.55f), radius = r, center = c)
         }
@@ -60,7 +62,6 @@ fun AnalogClock(
             style = Stroke(width = if (style == 2) unit * 4f else unit * 2.5f)
         )
 
-        // Деления
         val majorColor = if (style == 2) primaryColor else onSurfaceColor
         val minorColor = onSurfaceColor.copy(alpha = if (style == 1) 0.18f else 0.35f)
         for (i in 0 until 60) {
@@ -86,7 +87,6 @@ fun AnalogClock(
             )
         }
 
-        // Часовая стрелка
         drawLine(
             color = onSurfaceColor,
             start = c,
@@ -95,7 +95,6 @@ fun AnalogClock(
             cap = StrokeCap.Round
         )
 
-        // Минутная стрелка
         drawLine(
             color = onSurfaceColor,
             start = c,
@@ -104,8 +103,6 @@ fun AnalogClock(
             cap = StrokeCap.Round
         )
 
-        // Секундная стрелка
-        val secColor = if (style == 2) MaterialTheme.colorScheme.tertiary else primaryColor
         drawLine(
             color = secColor,
             start = polar(secondAngle + 180f, r * 0.14f),
@@ -114,7 +111,6 @@ fun AnalogClock(
             cap = StrokeCap.Round
         )
 
-        // Центральный штифт
         drawCircle(color = secColor, radius = unit * 4.5f, center = c)
         drawCircle(color = surfaceColor, radius = unit * 1.8f, center = c)
     }

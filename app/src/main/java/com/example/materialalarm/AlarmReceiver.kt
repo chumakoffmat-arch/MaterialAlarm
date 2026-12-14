@@ -169,7 +169,13 @@ object AlarmScheduler {
             return
         }
 
-        val triggerAt = nextTriggerTime(alarm.hour, alarm.minute, alarm.daysMask, alarm.skipWeekends, alarm.skipHolidays)
+        val triggerAt = nextTriggerTime(
+            alarm.hour,
+            alarm.minute,
+            alarm.daysMask,
+            alarm.skipWeekends,
+            alarm.skipHolidays
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -218,7 +224,13 @@ object AlarmScheduler {
         )
     }
 
-    private fun nextTriggerTime(hour: Int, minute: Int, daysMask: Int, skipWeekends: Boolean, skipHolidays: Boolean): Long {
+    private fun nextTriggerTime(
+        hour: Int,
+        minute: Int,
+        daysMask: Int,
+        skipWeekends: Boolean,
+        skipHolidays: Boolean
+    ): Long {
         val now = Calendar.getInstance()
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
@@ -236,10 +248,6 @@ object AlarmScheduler {
             if (dayAllowed && !HolidayHelper.shouldSkip(cal, skipWeekends, skipHolidays)) {
                 return cal.timeInMillis
             }
-            cal.add(Calendar.DAY_OF_YEAR, 1)
-        }
-        return cal.timeInMillis
-    }
             cal.add(Calendar.DAY_OF_YEAR, 1)
         }
         return cal.timeInMillis
@@ -429,34 +437,12 @@ class AlarmReceiver : BroadcastReceiver() {
         const val ACTION_RING = "com.example.materialalarm.RING_ALARM"
         const val ACTION_STOP = "com.example.materialalarm.STOP_ALARM"
         const val ACTION_SNOOZE = "com.example.materialalarm.SNOOZE_ALARM"
-        const val ACTION_TIMER_RING = "com.example.materialalarm.TIMER_RING"
         const val CHANNEL_ID = "alarm_channel"
         private const val NOTIF_ID = 1001
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (TimerAlarmHandler.handle(context, intent)) return
-        val action = intent.action
-        val isTimer = intent.getBooleanExtra("isTimer", false)
-
-        if (action == ACTION_TIMER_RING) {
-            val timerLabel = intent.getStringExtra("label") ?: "Таймер"
-            AlarmSoundController.start(context, "synth", vibrate = true, fadeIn = true)
-            showTimerNotification(context, timerLabel)
-            launchTimerRingActivity(context, timerLabel)
-            return
-        }
-
-        if (isTimer && (action == ACTION_STOP || action == ACTION_SNOOZE)) {
-            AlarmSoundController.stop(context)
-            NotificationManagerCompat.from(context).cancel(NOTIF_ID)
-            if (action == ACTION_SNOOZE) {
-                TimerState.start(context, 60_000L, 60_000L)
-            } else {
-                TimerState.clear(context)
-            }
-            return
-        }
 
         val hour = intent.getIntExtra("hour", 7)
         val minute = intent.getIntExtra("minute", 0)
@@ -487,7 +473,7 @@ class AlarmReceiver : BroadcastReceiver() {
             skipHolidays = skipHolidays
         )
 
-        when (action) {
+        when (intent.action) {
             ACTION_STOP -> {
                 AlarmSoundController.stop(context)
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
@@ -506,95 +492,6 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmScheduler.schedule(context, alarm)
             }
         }
-    }
-
-    private fun launchTimerRingActivity(context: Context, timerLabel: String) {
-        val ringIntent = Intent(context, RingActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-            putExtra("isTimer", true)
-            putExtra("hour", -1)
-            putExtra("minute", -1)
-            putExtra("label", "Таймер • $timerLabel")
-            putExtra("snoozeMinutes", 1)
-            putExtra("vibrate", true)
-            putExtra("fadeIn", true)
-        }
-        try {
-            context.startActivity(ringIntent)
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun showTimerNotification(context: Context, timerLabel: String) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Будильники",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Срабатывание будильника и таймера"
-                setSound(null, null)
-                enableVibration(true)
-            }
-            nm.createNotificationChannel(channel)
-        }
-
-        val fullScreenIntent = Intent(context, RingActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("isTimer", true)
-            putExtra("hour", -1)
-            putExtra("minute", -1)
-            putExtra("label", "Таймер • $timerLabel")
-            putExtra("snoozeMinutes", 1)
-        }
-        val fullScreenPi = PendingIntent.getActivity(
-            context,
-            1,
-            fullScreenIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val stopIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_STOP
-            putExtra("isTimer", true)
-        }
-        val stopPi = PendingIntent.getBroadcast(
-            context,
-            2,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_SNOOZE
-            putExtra("isTimer", true)
-        }
-        val snoozePi = PendingIntent.getBroadcast(
-            context,
-            3,
-            snoozeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Таймер • $timerLabel")
-            .setContentText("Время вышло!")
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setFullScreenIntent(fullScreenPi, true)
-            .addAction(0, "Ещё 1 мин", snoozePi)
-            .addAction(0, "Выключить", stopPi)
-            .build()
-
-        NotificationManagerCompat.from(context).notify(NOTIF_ID, notification)
     }
 
     private fun launchRingActivity(context: Context, alarm: AlarmItem) {
