@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -197,7 +198,7 @@ fun MaterialAlarmApp() {
                     CenterAlignedTopAppBar(
                         title = {
                             Text(
-                                if (selectedTab == 0) "Мой будильник" else "Мировые часы",
+                                when (selectedTab) { 0 -> "Мой будильник"; 1 -> "Мировые часы"; else -> "Таймер" },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
                             )
@@ -226,10 +227,11 @@ fun MaterialAlarmApp() {
                             icon = { Icon(Icons.Default.Place, contentDescription = null) },
                             label = { Text("Часы") }
                         )
+                        NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }, label = { Text("Таймер") })
                     }
                 },
                 floatingActionButton = {
-                    FloatingActionButton(
+                    if (selectedTab <= 1) FloatingActionButton(
                         onClick = {
                             if (selectedTab == 0) {
                                 editingAlarm = null
@@ -295,7 +297,7 @@ fun MaterialAlarmApp() {
                             }
                         }
                     }
-                } else {
+                } else if (selectedTab == 1) {
                     ClockScreen(
                         worldClocks = worldClocks,
                         onDelete = { item ->
