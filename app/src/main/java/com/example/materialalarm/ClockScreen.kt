@@ -7,15 +7,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -129,12 +133,43 @@ fun ClockScreen(
     onDelete: (WorldClockItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    var savedCity by remember { mutableStateOf(WeatherStorage.loadCity(context)) }
+    var weather by remember { mutableStateOf<WeatherData?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showCityDialog by remember { mutableStateOf(false) }
+
+    fun refreshWeather(city: SavedCity = savedCity) {
+        scope.launch {
+            loading = true
+            errorMsg = null
+            try {
+                weather = WeatherApi.fetchWeather(city.lat, city.lon, city.name)
+            } catch (e: Exception) {
+                errorMsg = "Не удалось загрузить погоду: ${e.localizedMessage ?: "ошибка сети"}"
+            } finally {
+                loading = false
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
+        refreshWeather()
         while (true) {
             now = ZonedDateTime.now()
             delay(1000L)
+        }
+    }
+
+    LaunchedEffect(savedCity) {
+        refreshWeather(savedCity)
+        while (true) {
+            delay(15 * 60 * 1000L)
+            refreshWeather(savedCity)
         }
     }
 
@@ -182,12 +217,22 @@ fun ClockScreen(
             }
         }
 
+        item {
+            WeatherCard(
+                weather = weather,
+                loading = loading,
+                errorMsg = errorMsg,
+                onRefresh = { refreshWeather() },
+                onPickCity = { showCityDialog = true }
+            )
+        }
+
         if (worldClocks.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 32.dp),
+                        .padding(top = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -204,6 +249,267 @@ fun ClockScreen(
                     now = now,
                     onDelete = { onDelete(item) }
                 )
+            }
+        }
+    }
+
+    if (showCityDialog) {
+        WeatherCityDialog(
+            currentCity = savedCity.name,
+            onDismiss = { showCityDialog = false },
+            onSelect = { newCity ->
+                savedCity = newCity
+                WeatherStorage.saveCity(context, newCity)
+                showCityDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun WeatherCard(
+    weather: WeatherData?,
+    loading: Boolean,
+    errorMsg: String?,
+    onRefresh: () -> Unit,
+    onPickCity: () -> Unit
+) {
+    ElevatedCard(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = onPickCity) {
+                    Text(
+                        text = weather?.city ?: "Выбрать город",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Обновить погоду")
+                }
+            }
+
+            when {
+                loading && weather == null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Загружаю погоду...", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                weather != null -> {
+                    val (emoji, desc) = weatherInfo(weather.weatherCode, weather.isDay)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "${weather.temp}°",
+                                fontSize = 52.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$emoji $desc",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Ощущается как ${weather.feelsLike}°",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(text = emoji, fontSize = 56.sp)
+                    }
+
+                    Text(
+                        text = "💧 Влажность: ${weather.humidity}%  •  💨 Ветер: ${Math.round(weather.windSpeed)} км/ч",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "🌅 Восход: ${weather.sunrise}   🌇 Закат: ${weather.sunset}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        weather.forecast.forEach { day ->
+                            val (dEmoji, _) = weatherInfo(day.code, true)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(day.dayLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(dEmoji, fontSize = 20.sp)
+                                Text("${day.maxTemp}°", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("${day.minTemp}°", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    if (errorMsg != null) {
+                        Text(
+                            text = errorMsg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+
+                else -> {
+                    Text(
+                        text = errorMsg ?: "Нажми на обновить, чтобы загрузить погоду",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WeatherCityDialog(
+    currentCity: String,
+    onDismiss: () -> Unit,
+    onSelect: (SavedCity) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<GeoCity>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var locating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            tonalElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Город для погоды", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Сейчас: $currentCity",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Button(
+                    onClick = {
+                        scope.launch {
+                            locating = true
+                            error = null
+                            val detected = WeatherApi.detectByIp()
+                            locating = false
+                            if (detected != null) {
+                                onSelect(detected)
+                            } else {
+                                error = "Не удалось определить местоположение"
+                            }
+                        }
+                    },
+                    enabled = !locating,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (locating) "Определяю..." else "📍 Моё местоположение (по сети)")
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Поиск города (например, Казань)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        if (query.isNotBlank()) {
+                            scope.launch {
+                                searching = true
+                                error = null
+                                try {
+                                    results = WeatherApi.searchCities(query.trim())
+                                    if (results.isEmpty()) error = "Ничего не найдено"
+                                } catch (e: Exception) {
+                                    error = "Ошибка поиска: ${e.localizedMessage}"
+                                } finally {
+                                    searching = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !searching && query.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (searching) "Ищу..." else "Найти")
+                }
+
+                if (error != null) {
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(results) { city ->
+                        TextButton(
+                            onClick = {
+                                onSelect(SavedCity(city.name, city.lat, city.lon))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(city.name, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    city.displayName(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Start
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Закрыть") }
+                }
             }
         }
     }
