@@ -16,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,7 @@ import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.PI
 
 data class PaletteOption(val id: String, val name: String, val seed: Color)
 
@@ -114,7 +118,7 @@ fun buildAlarmColorScheme(context: Context, settings: AppSettings, systemDark: B
         }
         schemeFromSeed(seed, dark)
     }
-    return if (dark && settings.pureBlack) {
+    val amoled = if (dark && settings.pureBlack && !settings.liquidGlass) {
         baseScheme.copy(
             background = Color.Black,
             surface = Color.Black,
@@ -125,6 +129,37 @@ fun buildAlarmColorScheme(context: Context, settings: AppSettings, systemDark: B
             surfaceContainerHighest = Color(0xFF252528)
         )
     } else baseScheme
+
+    if (settings.liquidGlass) {
+        return if (dark) {
+            amoled.copy(
+                background = Color(0xFF060812),
+                onBackground = Color.White,
+                surface = Color.Transparent,
+                onSurface = Color.White,
+                surfaceVariant = Color.White.copy(alpha = 0.14f),
+                onSurfaceVariant = Color.White.copy(alpha = 0.78f),
+                surfaceContainer = Color.White.copy(alpha = 0.12f),
+                surfaceContainerHigh = Color.White.copy(alpha = 0.18f),
+                surfaceContainerHighest = Color.White.copy(alpha = 0.24f),
+                outline = Color.White.copy(alpha = 0.35f)
+            )
+        } else {
+            amoled.copy(
+                background = Color(0xFFEEF2FF),
+                onBackground = Color(0xFF0E1326),
+                surface = Color.Transparent,
+                onSurface = Color(0xFF0E1326),
+                surfaceVariant = Color.White.copy(alpha = 0.45f),
+                onSurfaceVariant = Color(0xFF2B3147),
+                surfaceContainer = Color.White.copy(alpha = 0.45f),
+                surfaceContainerHigh = Color.White.copy(alpha = 0.58f),
+                surfaceContainerHighest = Color.White.copy(alpha = 0.70f),
+                outline = Color.Black.copy(alpha = 0.18f)
+            )
+        }
+    }
+    return amoled
 }
 
 class MainActivity : ComponentActivity() {
@@ -146,6 +181,27 @@ fun MaterialAlarmApp() {
     val colorScheme = remember(settings, systemDark) {
         buildAlarmColorScheme(context, settings, systemDark)
     }
+    val isDark = colorScheme.onSurface.luminance() > 0.5f
+
+    val glassTransition = rememberInfiniteTransition(label = "glass")
+    val sheenPhase by glassTransition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sheen"
+    )
+    val bgPhase by glassTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bgPhase"
+    )
 
     fun updateSettings(newSettings: AppSettings) {
         settings = newSettings
@@ -184,213 +240,308 @@ fun MaterialAlarmApp() {
         WorldClockStorage.save(context, newList)
     }
 
-    MaterialTheme(colorScheme = colorScheme) {
-        if (showSettings) {
-            BackHandler { showSettings = false }
-            SettingsScreen(
-                settings = settings,
-                onSettingsChange = { updateSettings(it) },
-                onClose = { showSettings = false }
-            )
-        } else {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                when (selectedTab) {
-                                    0 -> "Мой будильник"
-                                    1 -> "Мировые часы"
-                                    else -> "Таймер"
+    CompositionLocalProvider(
+        LocalLiquidGlass provides settings.liquidGlass,
+        LocalGlassSheenPhase provides if (settings.liquidGlass) sheenPhase else 0f
+    ) {
+        MaterialTheme(colorScheme = colorScheme) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (settings.liquidGlass) {
+                    LiquidGlassBackground(phase = bgPhase)
+                }
+
+                if (showSettings) {
+                    BackHandler { showSettings = false }
+                    SettingsScreen(
+                        settings = settings,
+                        onSettingsChange = { updateSettings(it) },
+                        onClose = { showSettings = false }
+                    )
+                } else {
+                    Scaffold(
+                        containerColor = if (settings.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+                        topBar = {
+                            CenterAlignedTopAppBar(
+                                title = {
+                                    Text(
+                                        when (selectedTab) {
+                                            0 -> "Мой будильник"
+                                            1 -> "Мировые часы"
+                                            else -> "Таймер"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp
+                                    )
                                 },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp
+                                actions = {
+                                    IconButton(onClick = { showSettings = true }) {
+                                        Icon(Icons.Default.Settings, contentDescription = "Настройки")
+                                    }
+                                },
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = if (settings.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.background
+                                )
                             )
                         },
-                        actions = {
-                            IconButton(onClick = { showSettings = true }) {
-                                Icon(Icons.Default.Settings, contentDescription = "Настройки")
-                            }
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
-                        )
-                    )
-                },
-                bottomBar = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(36.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 6.dp,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(6.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CapsuleNavItem(
-                                    selected = selectedTab == 0,
-                                    icon = Icons.Default.Notifications,
-                                    label = "Будильник",
-                                    onClick = { selectedTab = 0 },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CapsuleNavItem(
-                                    selected = selectedTab == 1,
-                                    icon = Icons.Default.Place,
-                                    label = "Часы",
-                                    onClick = { selectedTab = 1 },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CapsuleNavItem(
-                                    selected = selectedTab == 2,
-                                    icon = Icons.Default.PlayArrow,
-                                    label = "Таймер",
-                                    onClick = { selectedTab = 2 },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                },
-                floatingActionButton = {
-                    if (selectedTab <= 1) {
-                        FloatingActionButton(
-                            onClick = {
-                                if (selectedTab == 0) {
-                                    editingAlarm = null
-                                    showDialog = true
-                                } else {
-                                    showAddClockDialog = true
-                                }
-                            },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Добавить")
-                        }
-                    }
-                }
-            ) { padding ->
-                when (selectedTab) {
-                    0 -> {
-                        if (alarms.isEmpty()) {
+                        bottomBar = {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(padding),
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        "Нажми +, чтобы добавить первый будильник",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                val capsuleMod = if (settings.liquidGlass) {
+                                    Modifier.liquidGlassSurface(
+                                        active = true,
+                                        shape = RoundedCornerShape(36.dp),
+                                        tint = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                } else {
+                                    Modifier.background(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(36.dp)
                                     )
                                 }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(capsuleMod)
+                                        .padding(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CapsuleNavItem(
+                                            selected = selectedTab == 0,
+                                            icon = Icons.Default.Notifications,
+                                            label = "Будильник",
+                                            onClick = { selectedTab = 0 },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        CapsuleNavItem(
+                                            selected = selectedTab == 1,
+                                            icon = Icons.Default.Place,
+                                            label = "Часы",
+                                            onClick = { selectedTab = 1 },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        CapsuleNavItem(
+                                            selected = selectedTab == 2,
+                                            icon = Icons.Default.PlayArrow,
+                                            label = "Таймер",
+                                            onClick = { selectedTab = 2 },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(padding)
-                                    .padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
-                            ) {
-                                items(alarms, key = { it.id }) { alarm ->
-                                    AlarmCard(
-                                        alarm = alarm,
-                                        onClick = {
-                                            editingAlarm = alarm
-                                            showDialog = true
-                                        },
-                                        onToggle = { enabled ->
-                                            updateAlarms(
-                                                alarms.map {
-                                                    if (it.id == alarm.id) it.copy(enabled = enabled) else it
-                                                }
+                        },
+                        floatingActionButton = {
+                            if (selectedTab <= 1) {
+                                val onFabClick: () -> Unit = {
+                                    if (selectedTab == 0) {
+                                        editingAlarm = null
+                                        showDialog = true
+                                    } else {
+                                        showAddClockDialog = true
+                                    }
+                                }
+                                if (settings.liquidGlass) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .liquidGlassSurface(
+                                                active = true,
+                                                shape = RoundedCornerShape(20.dp),
+                                                tint = MaterialTheme.colorScheme.primaryContainer
                                             )
-                                        },
-                                        onDelete = {
-                                            AlarmScheduler.cancel(context, alarm)
-                                            updateAlarms(alarms.filterNot { it.id == alarm.id })
-                                        }
-                                    )
+                                            .clickable(onClick = onFabClick),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Добавить",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                } else {
+                                    FloatingActionButton(
+                                        onClick = onFabClick,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        shape = RoundedCornerShape(20.dp)
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = "Добавить")
+                                    }
                                 }
                             }
                         }
+                    ) { padding ->
+                        when (selectedTab) {
+                            0 -> {
+                                if (alarms.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(padding),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("Пока пусто", style = MaterialTheme.typography.headlineSmall)
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                "Нажми +, чтобы добавить первый будильник",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(padding)
+                                            .padding(horizontal = 16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
+                                    ) {
+                                        items(alarms, key = { it.id }) { alarm ->
+                                            AlarmCard(
+                                                alarm = alarm,
+                                                onClick = {
+                                                    editingAlarm = alarm
+                                                    showDialog = true
+                                                },
+                                                onToggle = { enabled ->
+                                                    updateAlarms(
+                                                        alarms.map {
+                                                            if (it.id == alarm.id) it.copy(enabled = enabled) else it
+                                                        }
+                                                    )
+                                                },
+                                                onDelete = {
+                                                    AlarmScheduler.cancel(context, alarm)
+                                                    updateAlarms(alarms.filterNot { it.id == alarm.id })
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            1 -> {
+                                ClockScreen(
+                                    worldClocks = worldClocks,
+                                    settings = settings,
+                                    onDelete = { item ->
+                                        updateWorldClocks(worldClocks.filterNot { it.id == item.id })
+                                    },
+                                    modifier = Modifier.padding(padding)
+                                )
+                            }
+                            else -> {
+                                TimerScreen(modifier = Modifier.padding(padding))
+                            }
+                        }
                     }
-                    1 -> {
-                        ClockScreen(
-                            worldClocks = worldClocks,
+
+                    if (showDialog) {
+                        AddAlarmDialog(
+                            initialAlarm = editingAlarm,
                             settings = settings,
-                            onDelete = { item ->
-                                updateWorldClocks(worldClocks.filterNot { it.id == item.id })
+                            onDismiss = {
+                                showDialog = false
+                                editingAlarm = null
                             },
-                            modifier = Modifier.padding(padding)
+                            onSave = { item ->
+                                val existing = alarms.firstOrNull { it.id == item.id }
+                                val newList = if (existing != null) {
+                                    AlarmScheduler.cancel(context, existing)
+                                    alarms.map { if (it.id == item.id) item else it }
+                                } else {
+                                    alarms + item
+                                }
+                                updateAlarms(newList)
+                                showDialog = false
+                                editingAlarm = null
+                            }
                         )
                     }
-                    else -> {
-                        TimerScreen(modifier = Modifier.padding(padding))
+
+                    if (showAddClockDialog) {
+                        AddWorldClockDialog(
+                            existing = worldClocks,
+                            onDismiss = { showAddClockDialog = false },
+                            onAdd = { preset ->
+                                if (worldClocks.none { it.zoneId == preset.zoneId }) {
+                                    val newItem = WorldClockItem(
+                                        id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                                        zoneId = preset.zoneId,
+                                        label = preset.label
+                                    )
+                                    updateWorldClocks(worldClocks + newItem)
+                                }
+                                showAddClockDialog = false
+                            }
+                        )
                     }
                 }
             }
+        }
+    }
+}
 
-            if (showDialog) {
-                AddAlarmDialog(
-                    initialAlarm = editingAlarm,
-                    settings = settings,
-                    onDismiss = {
-                        showDialog = false
-                        editingAlarm = null
-                    },
-                    onSave = { item ->
-                        val existing = alarms.firstOrNull { it.id == item.id }
-                        val newList = if (existing != null) {
-                            AlarmScheduler.cancel(context, existing)
-                            alarms.map { if (it.id == item.id) item else it }
-                        } else {
-                            alarms + item
-                        }
-                        updateAlarms(newList)
-                        showDialog = false
-                        editingAlarm = null
-                    }
-                )
-            }
-
-            if (showAddClockDialog) {
-                AddWorldClockDialog(
-                    existing = worldClocks,
-                    onDismiss = { showAddClockDialog = false },
-                    onAdd = { preset ->
-                        if (worldClocks.none { it.zoneId == preset.zoneId }) {
-                            val newItem = WorldClockItem(
-                                id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
-                                zoneId = preset.zoneId,
-                                label = preset.label
-                            )
-                            updateWorldClocks(worldClocks + newItem)
-                        }
-                        showAddClockDialog = false
-                    }
-                )
+@Composable
+fun CapsuleNavItem(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isGlass = LocalLiquidGlass.current
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected && isGlass -> Color.White.copy(alpha = 0.22f)
+            selected -> MaterialTheme.colorScheme.primaryContainer
+            else -> Color.Transparent
+        },
+        animationSpec = tween(250),
+        label = "capsuleBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(250),
+        label = "capsuleContent"
+    )
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(bgColor)
+            .then(
+                if (isGlass && selected) {
+                    Modifier.border(
+                        1.dp,
+                        Color.White.copy(alpha = 0.45f),
+                        RoundedCornerShape(28.dp)
+                    )
+                } else Modifier
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -404,7 +555,7 @@ fun AlarmCard(
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
-    ElevatedCard(
+    GlassCard(
         onClick = onClick,
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
@@ -441,7 +592,11 @@ fun AlarmCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Звук: ${alarm.soundTitle} • Отложить: ${alarm.snoozeMinutes} мин",
+                    text = buildString {
+                        append("Звук: ${alarm.soundTitle} • Отложить: ${alarm.snoozeMinutes} мин")
+                        if (alarm.skipWeekends) append(" • без вых.")
+                        if (alarm.skipHolidays) append(" • без праздн.")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -470,6 +625,7 @@ fun AddAlarmDialog(
     onSave: (AlarmItem) -> Unit
 ) {
     val context = LocalContext.current
+    val isGlass = LocalLiquidGlass.current
     val state = rememberTimePickerState(
         initialHour = initialAlarm?.hour ?: 7,
         initialMinute = initialAlarm?.minute ?: 0,
@@ -516,11 +672,20 @@ fun AddAlarmDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            tonalElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = if (isGlass) 0.dp else 6.dp,
+            color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
                 .padding(12.dp)
                 .fillMaxWidth()
+                .then(
+                    if (isGlass) {
+                        Modifier.liquidGlassSurface(
+                            active = true,
+                            shape = RoundedCornerShape(32.dp),
+                            tint = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    } else Modifier
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -593,7 +758,6 @@ fun AddAlarmDialog(
                     Text("Плавная громкость", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = fadeIn, onCheckedChange = { fadeIn = it })
                 }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -663,7 +827,16 @@ fun AddAlarmDialog(
         Dialog(onDismissRequest = { showSoundPicker = false }) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.then(
+                    if (isGlass) {
+                        Modifier.liquidGlassSurface(
+                            active = true,
+                            shape = RoundedCornerShape(28.dp),
+                            tint = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    } else Modifier
+                )
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text("Выбор мелодии", style = MaterialTheme.typography.titleLarge)
@@ -723,10 +896,11 @@ fun SettingsScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val isGlass = settings.liquidGlass
     var customHexInput by remember { mutableStateOf(settings.customHex) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Оформление и звук", fontWeight = FontWeight.Bold) },
@@ -736,7 +910,7 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -749,7 +923,25 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Стиль интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !settings.liquidGlass,
+                            onClick = { onSettingsChange(settings.copy(liquidGlass = false)) },
+                            label = { Text("Material 3") }
+                        )
+                        FilterChip(
+                            selected = settings.liquidGlass,
+                            onClick = { onSettingsChange(settings.copy(liquidGlass = true)) },
+                            label = { Text("Liquid Glass") }
+                        )
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Тема", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,7 +980,7 @@ fun SettingsScreen(
                 }
             }
 
-            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Иконка приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -811,7 +1003,7 @@ fun SettingsScreen(
                 }
             }
 
-            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Цветовая палитра", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -886,7 +1078,7 @@ fun SettingsScreen(
                 }
             }
 
-            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Аналоговые часы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
@@ -927,7 +1119,7 @@ fun SettingsScreen(
                 }
             }
 
-            ElevatedCard(shape = RoundedCornerShape(24.dp)) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Звук по умолчанию", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Пауза «Отложить» для новых будильников:", style = MaterialTheme.typography.bodySmall)
@@ -1000,77 +1192,94 @@ fun RingActivityScreen(
     snoozeMinutes: Int,
     isTimer: Boolean,
     colorScheme: ColorScheme,
+    liquidGlass: Boolean,
     onStop: () -> Unit,
     onSnooze: () -> Unit
 ) {
     val now = remember { Calendar.getInstance() }
     val currentHour = if (hour < 0) now.get(Calendar.HOUR_OF_DAY) else hour
     val currentMinute = if (minute < 0) now.get(Calendar.MINUTE) else minute
+    val bgPhase by rememberInfiniteTransition(label = "ringBg").animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing)),
+        label = "ringBgPhase"
+    )
 
-    MaterialTheme(colorScheme = colorScheme) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Spacer(Modifier.height(24.dp))
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = if (isTimer) "00:00" else String.format(Locale.getDefault(), "%02d:%02d", currentHour, currentMinute),
-                        fontSize = 80.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (isTimer) "Время вышло!" else "Пора вставать!",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    CompositionLocalProvider(
+        LocalLiquidGlass provides liquidGlass,
+        LocalGlassSheenPhase provides 0.6f
+    ) {
+        MaterialTheme(colorScheme = colorScheme) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (liquidGlass) {
+                    LiquidGlassBackground(phase = bgPhase)
                 }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = if (liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surface
                 ) {
-                    Button(
-                        onClick = onSnooze,
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            if (isTimer) "Повторить 1 мин" else "Отложить на $snoozeMinutes минут",
-                            fontSize = 18.sp
-                        )
-                    }
-                    Button(
-                        onClick = onStop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp),
-                        shape = RoundedCornerShape(24.dp)
-                    ) {
-                        Text("Выключить", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(24.dp))
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                text = if (isTimer) "00:00" else String.format(Locale.getDefault(), "%02d:%02d", currentHour, currentMinute),
+                                fontSize = 80.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = if (isTimer) "Время вышло!" else "Пора вставать!",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Button(
+                                onClick = onSnooze,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            ) {
+                                Text(
+                                    if (isTimer) "Повторить 1 мин" else "Отложить на $snoozeMinutes минут",
+                                    fontSize = 18.sp
+                                )
+                            }
+                            Button(
+                                onClick = onStop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp),
+                                shape = RoundedCornerShape(24.dp)
+                            ) {
+                                Text("Выключить", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }
@@ -1117,6 +1326,7 @@ class RingActivity : ComponentActivity() {
                 snoozeMinutes = snoozeMinutes,
                 isTimer = isTimer,
                 colorScheme = scheme,
+                liquidGlass = settings.liquidGlass,
                 onStop = {
                     AlarmSoundController.stop(this)
                     sendStopBroadcast(id, hour, minute, daysMask, label, soundUri, soundTitle, snoozeMinutes, vibrate, fadeIn, isTimer)
@@ -1188,37 +1398,4 @@ fun daysText(mask: Int): String {
         if ((mask and (1 shl i)) != 0) res.add(names[i])
     }
     return if (res.size == 7) "Ежедневно" else res.joinToString(", ")
-}
-
-
-@Composable
-fun CapsuleNavItem(
-    selected: Boolean,
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Box(
-        modifier = modifier
-            .height(46.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(bgColor)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
-            if (selected) {
-                Spacer(Modifier.width(6.dp))
-                Text(label, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-    }
 }

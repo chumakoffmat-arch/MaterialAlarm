@@ -58,7 +58,8 @@ data class AppSettings(
     val showAnalogLocal: Boolean = true,
     val showAnalogWorld: Boolean = true,
     val analogStyle: Int = 0,
-    val appIcon: String = "default"
+    val appIcon: String = "default",
+    val liquidGlass: Boolean = false
 )
 
 object AppSettingsStorage {
@@ -80,7 +81,8 @@ object AppSettingsStorage {
             showAnalogLocal = p.getBoolean("showAnalogLocal", true),
             showAnalogWorld = p.getBoolean("showAnalogWorld", true),
             analogStyle = p.getInt("analogStyle", 0),
-            appIcon = p.getString("appIcon", "default") ?: "default"
+            appIcon = p.getString("appIcon", "default") ?: "default",
+            liquidGlass = p.getBoolean("liquidGlass", false)
         )
     }
 
@@ -100,6 +102,7 @@ object AppSettingsStorage {
             .putBoolean("showAnalogWorld", s.showAnalogWorld)
             .putInt("analogStyle", s.analogStyle)
             .putString("appIcon", s.appIcon)
+            .putBoolean("liquidGlass", s.liquidGlass)
             .apply()
     }
 }

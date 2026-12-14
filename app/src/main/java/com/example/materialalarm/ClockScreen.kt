@@ -185,7 +185,7 @@ fun ClockScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
     ) {
         item {
-            ElevatedCard(
+            GlassCard(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -289,7 +289,7 @@ fun WeatherCard(
     onRefresh: () -> Unit,
     onPickCity: () -> Unit
 ) {
-    ElevatedCard(
+    GlassCard(
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -566,7 +566,7 @@ fun WorldClockCard(
     val isDay = targetTime.hour in 6..21
     val dayNight = if (isDay) "☀️ День" else "🌙 Ночь"
 
-    ElevatedCard(
+    GlassCard(
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
