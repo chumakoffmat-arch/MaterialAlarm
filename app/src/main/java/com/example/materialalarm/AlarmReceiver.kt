@@ -425,9 +425,9 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmSoundController.stop(context)
             NotificationManagerCompat.from(context).cancel(NOTIF_ID)
             if (action == ACTION_SNOOZE) {
-                TimerController.start(context, 60_000L, "Повтор (1 мин)")
+                TimerState.start(context, 60_000L, 60_000L)
             } else {
-                TimerController.reset(context)
+                TimerState.clear(context)
             }
             return
         }
