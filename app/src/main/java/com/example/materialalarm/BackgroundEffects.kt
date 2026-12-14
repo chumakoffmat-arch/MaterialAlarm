@@ -289,10 +289,16 @@ fun SnowOverlay(
         val minDim = min(w, h)
         for (f in flakes) {
             val r = f.radius * (minDim / 420f).coerceIn(0.8f, 2.2f)
+            val center = Offset(f.x * w, f.y * h)
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.12f),
+                radius = r * 1.15f,
+                center = Offset(center.x + r * 0.3f, center.y + r * 0.5f)
+            )
             drawCircle(
                 color = Color.White.copy(alpha = f.alpha),
                 radius = r,
-                center = Offset(f.x * w, f.y * h)
+                center = center
             )
         }
     }

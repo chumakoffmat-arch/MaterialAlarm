@@ -175,6 +175,8 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaterialAlarmApp() {
+    Box(modifier = Modifier.fillMaxSize()) {
+
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     var settings by remember { mutableStateOf(AppSettingsStorage.load(context)) }
@@ -489,6 +491,14 @@ fun MaterialAlarmApp() {
                     }
                 }
             }
+        }
+    }
+
+        if (settings.snowEnabled) {
+            SnowOverlay(
+                intensity = settings.snowIntensity,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
