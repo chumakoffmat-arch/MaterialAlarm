@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -275,7 +277,8 @@ fun MaterialAlarmApp() {
                                         when (selectedTab) {
                                             0 -> "Мой будильник"
                                             1 -> "Мировые часы"
-                                            else -> "Таймер"
+                                            2 -> "Таймер"
+                                            else -> "Секундомер"
                                         },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 22.sp
@@ -341,6 +344,13 @@ fun MaterialAlarmApp() {
                                             icon = Icons.Default.PlayArrow,
                                             label = "Таймер",
                                             onClick = { selectedTab = 2 },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        CapsuleNavItem(
+                                            selected = selectedTab == 3,
+                                            icon = Icons.Default.Refresh,
+                                            label = "Секундомер",
+                                            onClick = { selectedTab = 3 },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -449,8 +459,11 @@ fun MaterialAlarmApp() {
                                     modifier = Modifier.padding(padding)
                                 )
                             }
-                            else -> {
+                            2 -> {
                                 TimerScreen(modifier = Modifier.padding(padding))
+                            }
+                            else -> {
+                                StopwatchScreen(modifier = Modifier.padding(padding))
                             }
                         }
                     }
@@ -550,14 +563,14 @@ fun CapsuleNavItem(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
             if (selected) {
                 Spacer(Modifier.width(6.dp))
-                Text(label, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(label, color = contentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
