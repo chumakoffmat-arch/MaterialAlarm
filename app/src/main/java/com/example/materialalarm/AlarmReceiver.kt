@@ -201,7 +201,13 @@ object AlarmScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         } else {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            val showPi = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showPi), pi)
         }
     }
 
@@ -212,7 +218,13 @@ object AlarmScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         } else {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            val showPi = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showPi), pi)
         }
     }
 
@@ -277,6 +289,7 @@ object AlarmScheduler {
 
 object AlarmSoundController {
     private var mediaPlayer: MediaPlayer? = null
+    private var fallbackRingtone: android.media.Ringtone? = null
     private var synthThread: Thread? = null
     @Volatile private var synthRunning = false
     private val fadeHandler = Handler(Looper.getMainLooper())
@@ -290,7 +303,14 @@ object AlarmSoundController {
             if (soundUri == "synth") {
                 startSynth()
             } else {
-                startMediaPlayer(appCtx, soundUri, fadeIn)
+                val ok = startMediaPlayer(appCtx, soundUri, fadeIn)
+                if (!ok) {
+                    val ok2 = startSystemRingtone(appCtx, soundUri)
+                    if (!ok2) {
+                        // Если системный звук не открылся — играем встроенный синтез
+                        startSynth()
+                    }
+                }
             }
         }
 
@@ -300,61 +320,80 @@ object AlarmSoundController {
         }
     }
 
-    private fun startMediaPlayer(context: Context, soundUri: String, fadeIn: Boolean) {
-        var uri: Uri? = if (soundUri.isNotBlank()) Uri.parse(soundUri) else null
-        if (uri == null) {
-            uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    private fun startMediaPlayer(context: Context, soundUri: String, fadeIn: Boolean): Boolean {
+        val candidates = mutableListOf<Uri>()
+        if (soundUri.isNotBlank()) {
+            runCatching { Uri.parse(soundUri) }.getOrNull()?.let { candidates.add(it) }
         }
-        try {
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { candidates.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let { candidates.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.let { candidates.add(it) }
+
+        for (uri in candidates) {
+            try {
+                val mp = MediaPlayer()
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                mp.setDataSource(context, uri)
+                mp.isLooping = true
+                mp.prepare()
+                val startVol = if (fadeIn) 0.35f else 1f
+                mp.setVolume(startVol, startVol)
+                mp.start()
+                mediaPlayer = mp
+
+                if (fadeIn) {
+                    val startTime = System.currentTimeMillis()
+                    val runnable = object : Runnable {
+                        override fun run() {
+                            val p = mediaPlayer ?: return
+                            val elapsed = (System.currentTimeMillis() - startTime) / 1000f
+                            // нарастаем за 6 секунд вместо 15
+                            val vol = (0.35f + (elapsed / 6f) * 0.65f).coerceAtMost(1f)
+                            try { p.setVolume(vol, vol) } catch (_: Exception) {}
+                            if (vol < 1f) fadeHandler.postDelayed(this, 200)
+                        }
+                    }
+                    fadeRunnable = runnable
+                    fadeHandler.post(runnable)
+                }
+                return true
+            } catch (_: Exception) {
+                // пробуем следующий URI
+            }
+        }
+        return false
+    }
+
+    private fun startSystemRingtone(context: Context, soundUri: String): Boolean {
+        val candidates = mutableListOf<Uri>()
+        if (soundUri.isNotBlank()) {
+            runCatching { Uri.parse(soundUri) }.getOrNull()?.let { candidates.add(it) }
+        }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { candidates.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let { candidates.add(it) }
+
+        for (uri in candidates) {
+            try {
+                val rt = RingtoneManager.getRingtone(context, uri) ?: continue
+                rt.audioAttributes = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
-            )
-            mp.setDataSource(context, uri ?: return)
-            mp.isLooping = true
-            mp.prepare()
-            if (fadeIn) {
-                mp.setVolume(0.1f, 0.1f)
-                val startTime = System.currentTimeMillis()
-                val runnable = object : Runnable {
-                    override fun run() {
-                        val p = mediaPlayer ?: return
-                        val elapsed = (System.currentTimeMillis() - startTime) / 1000f
-                        val vol = (0.1f + (elapsed / 15f) * 0.9f).coerceAtMost(1f)
-                        try { p.setVolume(vol, vol) } catch (_: Exception) {}
-                        if (vol < 1f) fadeHandler.postDelayed(this, 300)
-                    }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    rt.isLooping = true
                 }
-                fadeRunnable = runnable
-                fadeHandler.post(runnable)
-            } else {
-                mp.setVolume(1f, 1f)
+                rt.play()
+                fallbackRingtone = rt
+                return true
+            } catch (_: Exception) {
             }
-            mp.start()
-            mediaPlayer = mp
-        } catch (_: Exception) {
-            try {
-                val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                if (fallback != null) {
-                    val mp = MediaPlayer()
-                    mp.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    mp.setDataSource(context, fallback)
-                    mp.isLooping = true
-                    mp.prepare()
-                    mp.start()
-                    mediaPlayer = mp
-                }
-            } catch (_: Exception) {}
         }
+        return false
     }
 
     private fun startSynth() {
@@ -432,6 +471,9 @@ object AlarmSoundController {
         try { mediaPlayer?.stop() } catch (_: Exception) {}
         try { mediaPlayer?.release() } catch (_: Exception) {}
         mediaPlayer = null
+
+        try { fallbackRingtone?.stop() } catch (_: Exception) {}
+        fallbackRingtone = null
 
         synthRunning = false
         synthThread?.interrupt()
