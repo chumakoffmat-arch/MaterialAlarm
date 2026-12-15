@@ -1045,6 +1045,13 @@ fun SettingsScreen(
                             Text("Будильник 4×2", maxLines = 1)
                         }
                     }
+                        Button(
+                            onClick = { WidgetUpdater.requestPinWidget(context, ScheduleWidgetProvider::class.java) },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Расписание 4×4", maxLines = 1)
+                        }
                 }
             }
 

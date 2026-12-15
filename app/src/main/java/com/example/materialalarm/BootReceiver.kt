@@ -14,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED -> {
                 val alarms = AlarmStorage.load(context)
                 alarms.forEach { if (it.enabled) AlarmScheduler.schedule(context, it) }
+                ScheduleWidgetScheduler.scheduleNext(context)
             }
         }
     }
