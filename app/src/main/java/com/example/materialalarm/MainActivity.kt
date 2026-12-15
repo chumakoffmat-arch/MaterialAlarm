@@ -236,6 +236,7 @@ fun MaterialAlarmApp() {
     var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showTracker by remember { mutableStateOf(false) }
+    var showScheduleEditor by remember { mutableStateOf(false) }
     var showAddClockDialog by remember { mutableStateOf(false) }
 
     fun updateAlarms(newList: List<AlarmItem>) {
@@ -259,7 +260,10 @@ fun MaterialAlarmApp() {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppBackground(settings = settings, phase = bgPhase, sheenPhase = sheenPhase)
 
-                if (showTracker) {
+                if (showScheduleEditor) {
+                    BackHandler { showScheduleEditor = false }
+                    ScheduleEditorScreen(onClose = { showScheduleEditor = false })
+                } else if (showTracker) {
                     BackHandler { showTracker = false }
                     TrackerScreen(onClose = { showTracker = false })
                 } else if (showSettings) {
@@ -268,7 +272,8 @@ fun MaterialAlarmApp() {
                         settings = settings,
                         onSettingsChange = { updateSettings(it) },
                         onClose = { showSettings = false },
-                        onOpenTracker = { showTracker = true }
+                        onOpenTracker = { showTracker = true },
+                        onOpenScheduleEditor = { showScheduleEditor = true }
                     )
                 } else {
                     Scaffold(
@@ -941,7 +946,8 @@ fun SettingsScreen(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit,
     onClose: () -> Unit,
-    onOpenTracker: () -> Unit = {}
+    onOpenTracker: () -> Unit = {},
+    onOpenScheduleEditor: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isGlass = settings.liquidGlass
@@ -1014,6 +1020,20 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Открыть трекер")
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Расписание уроков", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Редактирование уроков, времени и эмодзи", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = onOpenScheduleEditor,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Редактировать расписание")
                     }
                 }
             }

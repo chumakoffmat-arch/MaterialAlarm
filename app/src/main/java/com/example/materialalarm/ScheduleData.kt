@@ -14,7 +14,7 @@ data class Lesson(
 )
 
 object ScheduleData {
-    val schedule: Map<Int, List<Lesson>> = mapOf(
+    val defaultSchedule: Map<Int, List<Lesson>> = mapOf(
         1 to listOf(
             Lesson("Разговоры о важном", "Разговоры", "08:00–08:30", "08:00", "08:30", "text.book.closed.fill", "4", "🇷🇺"),
             Lesson("Русский язык", "Рус. яз.", "09:00–09:45", "09:00", "09:45", "textformat", "4", "📕"),
@@ -82,9 +82,9 @@ object ScheduleData {
         val hasLesson: Boolean
     )
 
-    fun currentState(cal: Calendar = Calendar.getInstance()): LessonState {
+    fun currentState(context: android.content.Context, cal: Calendar = Calendar.getInstance()): LessonState {
         val key = dayKey(cal)
-        val today = schedule[key] ?: emptyList()
+        val today = ScheduleStorage.load(context)[key] ?: emptyList()
         val minutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         var activeIndex = today.indexOfFirst { minutes >= toMinutes(it.start) && minutes < toMinutes(it.end) }
         if (activeIndex == -1) {
@@ -96,9 +96,9 @@ object ScheduleData {
         return LessonState(today, activeIndex, current, next, hasLesson)
     }
 
-    fun nextBoundaryMillis(cal: Calendar = Calendar.getInstance()): Long? {
+    fun nextBoundaryMillis(context: android.content.Context, cal: Calendar = Calendar.getInstance()): Long? {
         val key = dayKey(cal)
-        val today = schedule[key] ?: emptyList()
+        val today = ScheduleStorage.load(context)[key] ?: emptyList()
         val nowMs = cal.timeInMillis
         var best: Long? = null
         for (lesson in today) {

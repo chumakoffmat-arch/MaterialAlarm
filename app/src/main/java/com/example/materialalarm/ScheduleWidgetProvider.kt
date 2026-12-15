@@ -48,7 +48,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         private fun buildViews(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
-            val state = ScheduleData.currentState()
+            val state = ScheduleData.currentState(context)
             val today = state.today
             val activeIndex = state.activeIndex
             val current = state.current
@@ -126,7 +126,7 @@ object ScheduleWidgetScheduler {
         val now = Calendar.getInstance()
         val intervalMs = 15 * 60 * 1000L
         var triggerAt = now.timeInMillis + intervalMs
-        val boundary = ScheduleData.nextBoundaryMillis(now)
+        val boundary = ScheduleData.nextBoundaryMillis(context, now)
         if (boundary != null && boundary + 5000L < triggerAt) {
             triggerAt = boundary + 5000L
         }
