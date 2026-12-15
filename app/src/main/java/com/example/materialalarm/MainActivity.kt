@@ -250,7 +250,8 @@ fun MaterialAlarmApp() {
 
     CompositionLocalProvider(
         LocalLiquidGlass provides settings.liquidGlass,
-        LocalGlassSheenPhase provides if (settings.liquidGlass) sheenPhase else 0f
+        LocalGlassSheenPhase provides if (settings.liquidGlass) sheenPhase else 0f,
+        LocalGlassAlpha provides settings.glassAlpha
     ) {
         MaterialTheme(colorScheme = colorScheme) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1028,6 +1029,14 @@ fun SettingsScreen(
                             label = { Text("Liquid Glass") }
                         )
                     }
+                    if (settings.liquidGlass) {
+                        Text("Прозрачность стекла:", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Лёгкая", 1 to "Средняя", 2 to "Сильная").forEach { (i, name) ->
+                                FilterChip(selected = settings.glassAlpha == i, onClick = { onSettingsChange(settings.copy(glassAlpha = i)) }, label = { Text(name) })
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1061,13 +1070,13 @@ fun SettingsScreen(
                     if (settings.wallpaperType == "live") {
                         Text("Стиль живых обоев:", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Аврора", 1 to "Океан", 2 to "Космос").forEach { (style, name) ->
+                            listOf(0 to "Аврора", 1 to "Океан", 2 to "Космос", 3 to "Закат", 4 to "Матрица", 5 to "Минимал", 6 to "Сияние").chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { (style, name) ->
                                 FilterChip(
                                     selected = settings.liveWallpaperStyle == style,
                                     onClick = { onSettingsChange(settings.copy(liveWallpaperStyle = style)) },
-                                    label = { Text(name) }
+                                    label = { Text(name, fontSize = 11.sp) }
                                 )
-                            }
+                            } } }
                         }
                     }
 
@@ -1115,6 +1124,18 @@ fun SettingsScreen(
                                     onClick = { onSettingsChange(settings.copy(snowIntensity = i)) },
                                     label = { Text(name) }
                                 )
+                            }
+                        }
+                        Text("Скорость:", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Медленно", 1 to "Обычно", 2 to "Быстро").forEach { (i, name) ->
+                                FilterChip(selected = settings.snowSpeed == i, onClick = { onSettingsChange(settings.copy(snowSpeed = i)) }, label = { Text(name) })
+                            }
+                        }
+                        Text("Размер снежинок:", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
+                                FilterChip(selected = settings.snowSize == i, onClick = { onSettingsChange(settings.copy(snowSize = i)) }, label = { Text(name) })
                             }
                         }
                     }
@@ -1260,6 +1281,43 @@ fun SettingsScreen(
 
             GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Часы и шрифт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Шрифт цифр:", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Sans", 1 to "Mono", 2 to "Serif", 3 to "Рукоп.", 4 to "Тонк.", 5 to "Жирн.").chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { (st, name) ->
+                                    FilterChip(selected = settings.clockFontStyle == st, onClick = { onSettingsChange(settings.copy(clockFontStyle = st)) }, label = { Text(name, fontSize = 11.sp) })
+                                }
+                            }
+                        }
+                    }
+                    Text("Размер часов:", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
+                            FilterChip(selected = settings.clockFontSize == i, onClick = { onSettingsChange(settings.copy(clockFontSize = i)) }, label = { Text(name) })
+                        }
+                    }
+                    Text("Скругление карточек:", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(16, 20, 24, 28, 32).forEach { r ->
+                            FilterChip(selected = settings.cornerRadius == r, onClick = { onSettingsChange(settings.copy(cornerRadius = r)) }, label = { Text("${r}dp", fontSize = 11.sp) })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("24-часовой формат"); Switch(settings.use24Hour, { onSettingsChange(settings.copy(use24Hour = it)) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Показывать секунды"); Switch(settings.showSeconds, { onSettingsChange(settings.copy(showSeconds = it)) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Показывать дату"); Switch(settings.showDate, { onSettingsChange(settings.copy(showDate = it)) })
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Аналоговые часы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
                     Row(
@@ -1288,7 +1346,7 @@ fun SettingsScreen(
 
                     Text("Стиль циферблата:", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0 to "Material", 1 to "Минимал", 2 to "Неон").forEach { (style, name) ->
+                        listOf(0 to "Material", 1 to "Минимал", 2 to "Неон", 3 to "Жирный", 4 to "Тонкий").forEach { (style, name) ->
                             FilterChip(
                                 selected = settings.analogStyle == style,
                                 onClick = { onSettingsChange(settings.copy(analogStyle = style)) },

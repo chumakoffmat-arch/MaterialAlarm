@@ -64,7 +64,16 @@ data class AppSettings(
     val wallpaperUri: String = "",
     val liveWallpaperStyle: Int = 0,
     val snowEnabled: Boolean = false,
-    val snowIntensity: Int = 1
+    val snowIntensity: Int = 1,
+    val clockFontStyle: Int = 0,
+    val clockFontSize: Int = 1,
+    val use24Hour: Boolean = true,
+    val showSeconds: Boolean = true,
+    val showDate: Boolean = true,
+    val cornerRadius: Int = 28,
+    val glassAlpha: Int = 1,
+    val snowSpeed: Int = 1,
+    val snowSize: Int = 1
 )
 
 object AppSettingsStorage {
@@ -92,7 +101,16 @@ object AppSettingsStorage {
             wallpaperUri = p.getString("wallpaperUri", "") ?: "",
             liveWallpaperStyle = p.getInt("liveWallpaperStyle", 0),
             snowEnabled = p.getBoolean("snowEnabled", false),
-            snowIntensity = p.getInt("snowIntensity", 1)
+            snowIntensity = p.getInt("snowIntensity", 1),
+            clockFontStyle = p.getInt("clockFontStyle", 0),
+            clockFontSize = p.getInt("clockFontSize", 1),
+            use24Hour = p.getBoolean("use24Hour", true),
+            showSeconds = p.getBoolean("showSeconds", true),
+            showDate = p.getBoolean("showDate", true),
+            cornerRadius = p.getInt("cornerRadius", 28),
+            glassAlpha = p.getInt("glassAlpha", 1),
+            snowSpeed = p.getInt("snowSpeed", 1),
+            snowSize = p.getInt("snowSize", 1)
         )
     }
 
@@ -118,6 +136,15 @@ object AppSettingsStorage {
             .putInt("liveWallpaperStyle", s.liveWallpaperStyle)
             .putBoolean("snowEnabled", s.snowEnabled)
             .putInt("snowIntensity", s.snowIntensity)
+            .putInt("clockFontStyle", s.clockFontStyle)
+            .putInt("clockFontSize", s.clockFontSize)
+            .putBoolean("use24Hour", s.use24Hour)
+            .putBoolean("showSeconds", s.showSeconds)
+            .putBoolean("showDate", s.showDate)
+            .putInt("cornerRadius", s.cornerRadius)
+            .putInt("glassAlpha", s.glassAlpha)
+            .putInt("snowSpeed", s.snowSpeed)
+            .putInt("snowSize", s.snowSize)
             .apply()
     }
 }
