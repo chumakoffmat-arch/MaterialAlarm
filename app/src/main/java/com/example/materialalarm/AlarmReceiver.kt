@@ -77,7 +77,10 @@ data class AppSettings(
     val mascotEnabled: Boolean = true,
     val mascotCount: Int = 3,
     val mascotUri: String = "",
-    val mascotSpeed: Int = 1
+    val mascotSpeed: Int = 1,
+    val autoThemeByTime: Boolean = false,
+    val lessonNotifications: Boolean = false,
+    val lessonNotifyMinutes: Int = 5
 )
 
 object AppSettingsStorage {
@@ -118,7 +121,10 @@ object AppSettingsStorage {
             mascotEnabled = p.getBoolean("mascotEnabled", true),
             mascotCount = p.getInt("mascotCount", 3),
             mascotUri = p.getString("mascotUri", "") ?: "",
-            mascotSpeed = p.getInt("mascotSpeed", 1)
+            mascotSpeed = p.getInt("mascotSpeed", 1),
+            autoThemeByTime = p.getBoolean("autoThemeByTime", false),
+            lessonNotifications = p.getBoolean("lessonNotifications", false),
+            lessonNotifyMinutes = p.getInt("lessonNotifyMinutes", 5)
         )
     }
 
@@ -157,6 +163,9 @@ object AppSettingsStorage {
             .putInt("mascotCount", s.mascotCount)
             .putString("mascotUri", s.mascotUri)
             .putInt("mascotSpeed", s.mascotSpeed)
+            .putBoolean("autoThemeByTime", s.autoThemeByTime)
+            .putBoolean("lessonNotifications", s.lessonNotifications)
+            .putInt("lessonNotifyMinutes", s.lessonNotifyMinutes)
             .apply()
     }
 }

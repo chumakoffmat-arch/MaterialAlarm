@@ -10,7 +10,9 @@ object AppIconManager {
         "default" to "IconDefault",
         "minimal" to "IconMinimal",
         "neon" to "IconNeon",
-        "dark" to "IconDark"
+        "dark" to "IconDark",
+        "ocean" to "IconOcean",
+        "sunset" to "IconSunset"
     )
 
     fun applyIcon(context: Context, selectedId: String) {

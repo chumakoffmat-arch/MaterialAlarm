@@ -137,7 +137,22 @@ fun ClockScreen(worldClocks: List<WorldClockItem>, settings: AppSettings = AppSe
                         AnalogClock(now, Modifier.size(140.dp), settings.analogStyle, MaterialTheme.colorScheme.onPrimaryContainer, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(now.format(timeFormatter), fontSize = clockFontSizeSp(settings.clockFontSize), fontFamily = clockFontFamily(settings.clockFontStyle), fontWeight = clockFontWeight(settings.clockFontStyle), color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
+                    if (settings.clockFontStyle == 6) {
+                        FlipClockText(
+                            text = now.format(timeFormatter),
+                            fontSize = clockFontSizeSp(settings.clockFontSize),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    } else {
+                        Text(
+                            now.format(timeFormatter),
+                            fontSize = clockFontSizeSp(settings.clockFontSize),
+                            fontFamily = clockFontFamily(settings.clockFontStyle),
+                            fontWeight = clockFontWeight(settings.clockFontStyle),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     if (settings.showDate) Text(now.format(dateFormatter).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }

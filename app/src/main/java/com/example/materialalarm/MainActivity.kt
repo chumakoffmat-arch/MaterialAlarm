@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,9 +108,13 @@ fun schemeFromSeed(seed: Color, dark: Boolean): ColorScheme {
 }
 
 fun buildAlarmColorScheme(context: Context, settings: AppSettings, systemDark: Boolean): ColorScheme {
-    val dark = when (settings.themeMode) {
-        1 -> false
-        2 -> true
+    val dark = when {
+        settings.autoThemeByTime -> {
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            hour < 7 || hour >= 20
+        }
+        settings.themeMode == 1 -> false
+        settings.themeMode == 2 -> true
         else -> systemDark
     }
     val baseScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.useDynamicColor) {
@@ -695,6 +700,21 @@ fun AddAlarmDialog(
 
     val dayNames = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
+    val audioPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            soundUri = uri.toString()
+            soundTitle = "Мой MP3"
+        }
+    }
+
     val systemRingtonePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
@@ -939,6 +959,13 @@ fun AddAlarmDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Выбрать из звуков телефона...") }
+                    TextButton(
+                        onClick = {
+                            showSoundPicker = false
+                            audioPicker.launch(arrayOf("audio/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Выбрать MP3 из памяти...") }
                 }
             }
         }
@@ -959,6 +986,33 @@ fun SettingsScreen(
     val isGlass = settings.liquidGlass
     val transparentBg = settings.liquidGlass || settings.wallpaperType != "default"
     var customHexInput by remember { mutableStateOf(settings.customHex) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(BackupManager.export(context).toByteArray())
+                }
+                Toast.makeText(context, "Настройки экспортированы", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                BackupManager.import(context, text)
+                Toast.makeText(context, "Импортировано, перезапуск...", Toast.LENGTH_SHORT).show()
+                (context as? android.app.Activity)?.recreate()
+            }
+        }
+    }
 
     val pickWallpaper = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -1085,6 +1139,22 @@ fun SettingsScreen(
                         ) {
                             Text("Расписание 4×4", maxLines = 1)
                         }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Резервная копия", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = { exportLauncher.launch("alarm_backup.json") },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Экспорт настроек") }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json")) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Импорт настроек") }
                 }
             }
 
@@ -1334,6 +1404,18 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Text("Авто-тема по времени", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.autoThemeByTime,
+                            onCheckedChange = { onSettingsChange(settings.copy(autoThemeByTime = it)) }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text("Material You (динамические цвета)")
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -1366,7 +1448,9 @@ fun SettingsScreen(
                             "default" to "Классика",
                             "minimal" to "Минимал",
                             "neon" to "Неон",
-                            "dark" to "Тёмная"
+                            "dark" to "Тёмная",
+                            "ocean" to "Океан",
+                            "sunset" to "Закат"
                         ).forEach { (id, name) ->
                             FilterChip(
                                 selected = settings.appIcon == id,
@@ -1470,7 +1554,8 @@ fun SettingsScreen(
                             2 to "Serif",
                             3 to "Рукоп.",
                             4 to "Тонк.",
-                            5 to "Жирн."
+                            5 to "Жирн.",
+                            6 to "Флип"
                         ).forEach { (st, name) ->
                             FilterChip(
                                 selected = settings.clockFontStyle == st,
