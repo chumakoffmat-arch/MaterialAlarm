@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -27,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -96,7 +96,6 @@ fun MascotOverlay(
             return baseGround + wave
         }
 
-        // Инициализация начальной высоты по линии
         LaunchedEffect(bodies, maxWidth, maxHeight) {
             bodies.forEach { b ->
                 val px = b.x * density.density
@@ -114,29 +113,40 @@ fun MascotOverlay(
                     lastNs = nowNs
                     val wPx = maxWidth.value * density.density
                     val hPx = maxHeight.value * density.density
-                    val gravity = 2200f
+                    val gravity = 170f          // очень лёгкая гравитация (парят)
+                    val maxFallSpeed = 320f     // низкая предельная скорость падения
                     val baseSpeed = 95f * speedMult
 
                     for (b in bodies) {
                         if (!b.isDragging) {
                             val ground = groundAt(b.x)
-                            if (b.y < ground - 2f || b.vy < -5f) {
-                                // В воздухе: гравитация и отскок
-                                b.vy += gravity * dt
+                            val inAir = b.y < ground - 3f || b.vy < -10f
+                            if (inAir) {
+                                b.vy = (b.vy + gravity * dt).coerceAtMost(maxFallSpeed)
                                 b.y += b.vy * dt
                                 b.x = (b.x + b.vx * dt).coerceIn(half + 4f, wPx - half - 4f)
+                                // лёгкое сопротивление воздуха по горизонтали
+                                b.vx *= (1f - 0.45f * dt).coerceIn(0.9f, 1f)
+
+                                // верхняя граница — мягкий отскок
+                                if (b.y < sizePx * 0.8f) {
+                                    b.y = sizePx * 0.8f
+                                    b.vy = abs(b.vy) * 0.5f
+                                }
+                                // касание волны
                                 if (b.y >= ground) {
                                     b.y = ground
-                                    if (abs(b.vy) > 260f) {
-                                        b.vy = -b.vy * 0.36f
-                                        b.vx *= 0.55f
+                                    if (b.vy > 130f) {
+                                        b.vy = -b.vy * 0.72f
+                                        b.vx *= 0.94f
+                                        if (abs(b.vx) > 25f) b.dir = if (b.vx > 0) 1f else -1f
                                     } else {
                                         b.vy = 0f
                                         b.vx = 0f
                                     }
                                 }
                             } else {
-                                // Идёт по волне
+                                // бежит по линии
                                 b.y = ground
                                 b.x += b.dir * baseSpeed * dt
                                 if (b.x <= half + 8f) {
@@ -154,7 +164,6 @@ fun MascotOverlay(
             }
         }
 
-        // Волнистая линия
         Canvas(modifier = Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE") val _t = tick
             val wPx = size.width
@@ -172,7 +181,6 @@ fun MascotOverlay(
             )
         }
 
-        // Сами персонажи
         bodies.forEach { body ->
             val groundNow = groundAt(body.x)
             @Suppress("UNUSED_VARIABLE") val _t = tick
@@ -186,8 +194,10 @@ fun MascotOverlay(
                     }
                     .size(sizeDp)
                     .pointerInput(body.id, maxWidth, maxHeight) {
+                        val velocityTracker = VelocityTracker()
                         detectDragGestures(
                             onDragStart = {
+                                velocityTracker.resetTracking()
                                 body.isDragging = true
                                 body.vy = 0f
                                 body.vx = 0f
@@ -196,11 +206,14 @@ fun MascotOverlay(
                                 body.isDragging = false
                             },
                             onDragEnd = {
+                                val velocity = velocityTracker.calculateVelocity()
+                                body.vx = velocity.x * 0.85f
+                                body.vy = velocity.y * 0.85f
                                 body.isDragging = false
-                                body.vy = 0f
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val wPx = maxWidth.value * density.density
                                 val hPx = maxHeight.value * density.density
                                 body.x = (body.x + dragAmount.x).coerceIn(half, wPx - half)
@@ -249,7 +262,6 @@ private fun CoolCatMascot(
         val cy = h * 0.52f
         val r = w * 0.30f
 
-        // Уши
         val earPathL = Path().apply {
             moveTo(cx - r * 0.85f, cy - r * 0.45f)
             lineTo(cx - r * 0.55f, cy - r * 1.25f)
@@ -283,7 +295,6 @@ private fun CoolCatMascot(
             Color(0xFFFFB8A8)
         )
 
-        // Голова
         drawCircle(
             brush = Brush.radialGradient(
                 listOf(Color(0xFFFFC078), Color(0xFFE89A4F)),
@@ -294,14 +305,12 @@ private fun CoolCatMascot(
             center = Offset(cx, cy)
         )
 
-        // Мордочка (светлая часть)
         drawOval(
             color = Color(0xFFFFE3C2),
             topLeft = Offset(cx - r * 0.55f, cy - r * 0.05f),
             size = Size(r * 1.1f, r * 0.78f)
         )
 
-        // Очки
         val glassColor = Color(0xFF121212)
         val lensR = r * 0.30f
         drawCircle(glassColor, lensR, Offset(cx - r * 0.34f, cy - r * 0.22f))
@@ -312,7 +321,6 @@ private fun CoolCatMascot(
             Offset(cx + r * 0.08f, cy - r * 0.22f),
             strokeWidth = r * 0.12f
         )
-        // Блик на очках
         drawLine(
             Color.White.copy(alpha = 0.7f),
             Offset(cx - r * 0.44f, cy - r * 0.34f),
@@ -326,7 +334,6 @@ private fun CoolCatMascot(
             strokeWidth = r * 0.08f
         )
 
-        // Носик и улыбка
         drawCircle(Color(0xFFFF7A8A), r * 0.09f, Offset(cx, cy + r * 0.14f))
         val smile = Path().apply {
             moveTo(cx - r * 0.22f, cy + r * 0.24f)
@@ -334,7 +341,6 @@ private fun CoolCatMascot(
         }
         drawPath(smile, Color(0xFF5A3316), style = Stroke(width = r * 0.07f, cap = StrokeCap.Round))
 
-        // Золотая цепь
         val chainColor = Color(0xFFFFD54F)
         val chainDark = Color(0xFFB28704)
         drawArc(
@@ -356,7 +362,6 @@ private fun CoolCatMascot(
             style = Stroke(width = r * 0.08f, cap = StrokeCap.Round)
         )
         if (isDragging) {
-            // Кружочек-подсказка, что его держат
             drawCircle(Color.White.copy(alpha = 0.35f), r * 1.15f, Offset(cx, cy), style = Stroke(r * 0.05f))
         }
     }
