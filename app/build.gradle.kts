@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.materialalarm"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "3.9"
+        versionCode = 33
+        versionName = "4.0"
     }
 
     buildTypes {

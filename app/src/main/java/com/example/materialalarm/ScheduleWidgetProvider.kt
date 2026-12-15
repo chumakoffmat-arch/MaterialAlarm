@@ -56,7 +56,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val hasLesson = state.hasLesson
 
             if (hasLesson && current != null) {
-                views.setTextViewText(R.id.tv_room, if (current.room.isNotBlank()) "каб. ${current.room}" else "")
+                views.setTextViewText(R.id.tv_room, "")
                 views.setTextColor(R.id.tv_room, GRAY)
                 views.setTextViewText(R.id.tv_header, "УРОК ${activeIndex + 1}")
                 views.setTextColor(R.id.tv_header, RED)
@@ -64,7 +64,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.tv_subject, WHITE)
                 views.setTextViewText(R.id.tv_circle, "${activeIndex + 1}")
                 if (next != null) {
-                    views.setTextViewText(R.id.tv_next, "${next.icon} ${next.short} (${next.room})")
+                    views.setTextViewText(R.id.tv_next, "${next.icon} ${next.short}")
                     views.setTextColor(R.id.tv_next, WHITE)
                 } else {
                     views.setTextViewText(R.id.tv_next, "Уроки закончились")
@@ -91,7 +91,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 val tvId = rowIds[i]
                 if (i < today.size) {
                     val lesson = today[i]
-                    val roomPart = if (lesson.room.isNotBlank()) " (${lesson.room})" else ""
+                    val roomPart = ""
                     views.setTextViewText(tvId, "${i + 1}. ${lesson.short}$roomPart")
                     val isActive = i == activeIndex && hasLesson
                     views.setTextColor(tvId, if (isActive) RED else DIM)
