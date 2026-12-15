@@ -514,6 +514,15 @@ fun MaterialAlarmApp() {
         }
     }
 
+        if (settings.mascotEnabled && !showSettings && !showTracker) {
+            MascotOverlay(
+                count = settings.mascotCount,
+                mascotUri = settings.mascotUri,
+                speedLevel = settings.mascotSpeed,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         if (settings.snowEnabled) {
             SnowOverlay(
                 intensity = settings.snowIntensity,
@@ -945,6 +954,20 @@ fun SettingsScreen(
         }
     }
 
+    val pickMascot = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onSettingsChange(settings.copy(mascotUri = uri.toString(), mascotEnabled = true))
+        }
+    }
+
     Scaffold(
         containerColor = if (transparentBg) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
@@ -1109,6 +1132,68 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Убрать картинку", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Питомцы на панели", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Бегают по линии, можно поднимать и ронять", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = settings.mascotEnabled,
+                            onCheckedChange = { onSettingsChange(settings.copy(mascotEnabled = it)) }
+                        )
+                    }
+
+                    if (settings.mascotEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 2, 3, 4).forEach { c ->
+                                FilterChip(
+                                    selected = settings.mascotCount == c,
+                                    onClick = { onSettingsChange(settings.copy(mascotCount = c)) },
+                                    label = { Text("$c шт.", fontSize = 12.sp) }
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Медленно", 1 to "Обычно", 2 to "Быстро").forEach { (sp, name) ->
+                                FilterChip(
+                                    selected = settings.mascotSpeed == sp,
+                                    onClick = { onSettingsChange(settings.copy(mascotSpeed = sp)) },
+                                    label = { Text(name, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { pickMascot.launch(arrayOf("image/*")) },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (settings.mascotUri.isBlank()) "Своя картинка" else "Сменить картинку", fontSize = 12.sp)
+                            }
+                            if (settings.mascotUri.isNotBlank()) {
+                                TextButton(
+                                    onClick = { onSettingsChange(settings.copy(mascotUri = "")) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Сбросить", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                }
                             }
                         }
                     }

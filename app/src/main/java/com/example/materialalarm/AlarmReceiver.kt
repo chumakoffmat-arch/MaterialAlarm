@@ -73,7 +73,11 @@ data class AppSettings(
     val cornerRadius: Int = 28,
     val glassAlpha: Int = 1,
     val snowSpeed: Int = 1,
-    val snowSize: Int = 1
+    val snowSize: Int = 1,
+    val mascotEnabled: Boolean = true,
+    val mascotCount: Int = 3,
+    val mascotUri: String = "",
+    val mascotSpeed: Int = 1
 )
 
 object AppSettingsStorage {
@@ -110,7 +114,11 @@ object AppSettingsStorage {
             cornerRadius = p.getInt("cornerRadius", 28),
             glassAlpha = p.getInt("glassAlpha", 1),
             snowSpeed = p.getInt("snowSpeed", 1),
-            snowSize = p.getInt("snowSize", 1)
+            snowSize = p.getInt("snowSize", 1),
+            mascotEnabled = p.getBoolean("mascotEnabled", true),
+            mascotCount = p.getInt("mascotCount", 3),
+            mascotUri = p.getString("mascotUri", "") ?: "",
+            mascotSpeed = p.getInt("mascotSpeed", 1)
         )
     }
 
@@ -145,6 +153,10 @@ object AppSettingsStorage {
             .putInt("glassAlpha", s.glassAlpha)
             .putInt("snowSpeed", s.snowSpeed)
             .putInt("snowSize", s.snowSize)
+            .putBoolean("mascotEnabled", s.mascotEnabled)
+            .putInt("mascotCount", s.mascotCount)
+            .putString("mascotUri", s.mascotUri)
+            .putInt("mascotSpeed", s.mascotSpeed)
             .apply()
     }
 }
