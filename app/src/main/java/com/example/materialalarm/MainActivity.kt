@@ -1033,7 +1033,7 @@ fun SettingsScreen(
                         Text("Прозрачность стекла:", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0 to "Лёгкая", 1 to "Средняя", 2 to "Сильная").forEach { (i, name) ->
-                                FilterChip(selected = settings.glassAlpha == i, onClick = { onSettingsChange(settings.copy(glassAlpha = i)) }, label = { Text(name) })
+                                FilterChip(selected = settings.glassAlpha == i, onClick = { onSettingsChange(settings.copy(glassAlpha = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
                             }
                         }
                     }
@@ -1043,16 +1043,20 @@ fun SettingsScreen(
             GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Обои приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         FilterChip(
                             selected = settings.wallpaperType == "default",
                             onClick = { onSettingsChange(settings.copy(wallpaperType = "default")) },
-                            label = { Text("Стандарт") }
+                            label = { Text("Стандарт", fontSize = 11.sp, maxLines = 1) }
                         )
                         FilterChip(
                             selected = settings.wallpaperType == "live",
                             onClick = { onSettingsChange(settings.copy(wallpaperType = "live")) },
-                            label = { Text("Живые") }
+                            label = { Text("Живые", fontSize = 11.sp, maxLines = 1) }
                         )
                         FilterChip(
                             selected = settings.wallpaperType == "static",
@@ -1063,20 +1067,35 @@ fun SettingsScreen(
                                     pickWallpaper.launch(arrayOf("image/*"))
                                 }
                             },
-                            label = { Text("Картинка") }
+                            label = { Text("Картинка", fontSize = 11.sp, maxLines = 1) }
                         )
                     }
 
                     if (settings.wallpaperType == "live") {
-                        Text("Стиль живых обоев:", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Аврора", 1 to "Океан", 2 to "Космос", 3 to "Закат", 4 to "Матрица", 5 to "Минимал", 6 to "Сияние").chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { (style, name) ->
-                                FilterChip(
-                                    selected = settings.liveWallpaperStyle == style,
-                                    onClick = { onSettingsChange(settings.copy(liveWallpaperStyle = style)) },
-                                    label = { Text(name, fontSize = 11.sp) }
-                                )
-                            } } }
+                        Text("Стиль живых обоев (7):", style = MaterialTheme.typography.bodySmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                0 to "Аврора",
+                                1 to "Океан",
+                                2 to "Космос",
+                                3 to "Закат",
+                                4 to "Матрица",
+                                5 to "Минимал",
+                                6 to "Сияние"
+                            ).chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { (style, name) ->
+                                        FilterChip(
+                                            selected = settings.liveWallpaperStyle == style,
+                                            onClick = { onSettingsChange(settings.copy(liveWallpaperStyle = style)) },
+                                            label = { Text(name, fontSize = 11.sp, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1102,13 +1121,7 @@ fun SettingsScreen(
 
             GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Снегопад во всём приложении", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Снегопад во всём приложении", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("Анимация снега поверх интерфейса", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
@@ -1122,20 +1135,20 @@ fun SettingsScreen(
                                 FilterChip(
                                     selected = settings.snowIntensity == i,
                                     onClick = { onSettingsChange(settings.copy(snowIntensity = i)) },
-                                    label = { Text(name) }
+                                    label = { Text(name, fontSize = 11.sp, maxLines = 1) }
                                 )
                             }
                         }
                         Text("Скорость:", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0 to "Медленно", 1 to "Обычно", 2 to "Быстро").forEach { (i, name) ->
-                                FilterChip(selected = settings.snowSpeed == i, onClick = { onSettingsChange(settings.copy(snowSpeed = i)) }, label = { Text(name) })
+                                FilterChip(selected = settings.snowSpeed == i, onClick = { onSettingsChange(settings.copy(snowSpeed = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
                             }
                         }
                         Text("Размер снежинок:", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
-                                FilterChip(selected = settings.snowSize == i, onClick = { onSettingsChange(settings.copy(snowSize = i)) }, label = { Text(name) })
+                                FilterChip(selected = settings.snowSize == i, onClick = { onSettingsChange(settings.copy(snowSize = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
                             }
                         }
                     }
@@ -1150,7 +1163,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.themeMode == mode,
                                 onClick = { onSettingsChange(settings.copy(themeMode = mode)) },
-                                label = { Text(name) }
+                                label = { Text(name, fontSize = 11.sp, maxLines = 1) }
                             )
                         }
                     }
@@ -1197,7 +1210,7 @@ fun SettingsScreen(
                                     onSettingsChange(settings.copy(appIcon = id))
                                     AppIconManager.applyIcon(context, id)
                                 },
-                                label = { Text(name) }
+                                label = { Text(name, fontSize = 11.sp, maxLines = 1) }
                             )
                         }
                     }
@@ -1295,7 +1308,7 @@ fun SettingsScreen(
                     Text("Размер часов:", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
-                            FilterChip(selected = settings.clockFontSize == i, onClick = { onSettingsChange(settings.copy(clockFontSize = i)) }, label = { Text(name) })
+                            FilterChip(selected = settings.clockFontSize == i, onClick = { onSettingsChange(settings.copy(clockFontSize = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
                         }
                     }
                     Text("Скругление карточек:", style = MaterialTheme.typography.bodySmall)
@@ -1350,7 +1363,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.analogStyle == style,
                                 onClick = { onSettingsChange(settings.copy(analogStyle = style)) },
-                                label = { Text(name) }
+                                label = { Text(name, fontSize = 11.sp, maxLines = 1) }
                             )
                         }
                     }
