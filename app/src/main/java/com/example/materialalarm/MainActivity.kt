@@ -1715,6 +1715,7 @@ fun RingActivityScreen(
     isTimer: Boolean,
     colorScheme: ColorScheme,
     settings: AppSettings,
+    weatherLine: String? = null,
     onStop: () -> Unit,
     onSnooze: () -> Unit
 ) {
@@ -1854,6 +1855,7 @@ class RingActivity : ComponentActivity() {
                 snoozeMinutes = snoozeMinutes,
                 isTimer = isTimer,
                 colorScheme = scheme,
+                weatherLine = WeatherCache.line(this),
                 settings = settings,
                 onStop = {
                     AlarmSoundController.stop(this)

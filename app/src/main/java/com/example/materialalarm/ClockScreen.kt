@@ -111,7 +111,8 @@ fun ClockScreen(worldClocks: List<WorldClockItem>, settings: AppSettings = AppSe
     fun refreshWeather(city: SavedCity = savedCity) {
         scope.launch {
             loading = true; errorMsg = null
-            try { weather = WeatherApi.fetchWeather(city.lat, city.lon, city.name) }
+            try { weather = WeatherApi.fetchWeather(city.lat, city.lon, city.name)
+                WeatherCache.save(context, weather!!) }
             catch (e: Exception) { errorMsg = "Ошибка погоды: ${e.localizedMessage}" }
             finally { loading = false }
         }
