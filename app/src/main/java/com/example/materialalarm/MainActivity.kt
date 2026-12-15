@@ -237,6 +237,7 @@ fun MaterialAlarmApp() {
     var showSettings by remember { mutableStateOf(false) }
     var showTracker by remember { mutableStateOf(false) }
     var showScheduleEditor by remember { mutableStateOf(false) }
+    var showWidgetStyle by remember { mutableStateOf(false) }
     var showAddClockDialog by remember { mutableStateOf(false) }
 
     fun updateAlarms(newList: List<AlarmItem>) {
@@ -260,7 +261,10 @@ fun MaterialAlarmApp() {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppBackground(settings = settings, phase = bgPhase, sheenPhase = sheenPhase)
 
-                if (showScheduleEditor) {
+                if (showWidgetStyle) {
+                    BackHandler { showWidgetStyle = false }
+                    ScheduleWidgetStyleScreen(onClose = { showWidgetStyle = false })
+                } else if (showScheduleEditor) {
                     BackHandler { showScheduleEditor = false }
                     ScheduleEditorScreen(onClose = { showScheduleEditor = false })
                 } else if (showTracker) {
@@ -273,7 +277,8 @@ fun MaterialAlarmApp() {
                         onSettingsChange = { updateSettings(it) },
                         onClose = { showSettings = false },
                         onOpenTracker = { showTracker = true },
-                        onOpenScheduleEditor = { showScheduleEditor = true }
+                        onOpenScheduleEditor = { showScheduleEditor = true },
+                        onOpenWidgetStyle = { showWidgetStyle = true }
                     )
                 } else {
                     Scaffold(
@@ -947,7 +952,8 @@ fun SettingsScreen(
     onSettingsChange: (AppSettings) -> Unit,
     onClose: () -> Unit,
     onOpenTracker: () -> Unit = {},
-    onOpenScheduleEditor: () -> Unit = {}
+    onOpenScheduleEditor: () -> Unit = {},
+    onOpenWidgetStyle: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isGlass = settings.liquidGlass
@@ -1034,6 +1040,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Редактировать расписание")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenWidgetStyle,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Стиль виджета (цвета и фон)")
                     }
                 }
             }
