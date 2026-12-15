@@ -257,7 +257,7 @@ object AlarmScheduler {
         )
     }
 
-    private fun nextTriggerTime(
+    fun nextTriggerTime(
         hour: Int,
         minute: Int,
         daysMask: Int,
@@ -540,12 +540,14 @@ class AlarmReceiver : BroadcastReceiver() {
             ACTION_STOP -> {
                 AlarmSoundController.stop(context)
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
+                WidgetUpdater.updateAll(context)
             }
 
             ACTION_SNOOZE -> {
                 AlarmSoundController.stop(context)
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
                 AlarmScheduler.scheduleSnooze(context, alarm, snoozeMinutes)
+                WidgetUpdater.updateAll(context)
             }
 
             ACTION_RING -> {
@@ -553,6 +555,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 showNotification(context, alarm)
                 launchRingActivity(context, alarm)
                 AlarmScheduler.schedule(context, alarm)
+                WidgetUpdater.updateAll(context)
             }
         }
     }

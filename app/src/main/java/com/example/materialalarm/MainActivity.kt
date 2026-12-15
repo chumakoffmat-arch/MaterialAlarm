@@ -237,6 +237,7 @@ fun MaterialAlarmApp() {
         alarms = newList
         AlarmStorage.save(context, newList)
         newList.forEach { AlarmScheduler.schedule(context, it) }
+        WidgetUpdater.updateAll(context)
     }
 
     fun updateWorldClocks(newList: List<WorldClockItem>) {
@@ -948,6 +949,33 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Виджеты на рабочий стол", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Добавить можно через системное окно закрепления виджета",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { WidgetUpdater.requestPinWidget(context, ClockWidgetProvider::class.java) },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Часы 2×2", maxLines = 1)
+                        }
+                        Button(
+                            onClick = { WidgetUpdater.requestPinWidget(context, AlarmWidgetProvider::class.java) },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Будильник 4×2", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
             GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Стиль интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
