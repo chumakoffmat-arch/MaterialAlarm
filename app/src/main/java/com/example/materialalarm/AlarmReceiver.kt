@@ -541,6 +541,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmSoundController.stop(context)
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
                 WidgetUpdater.updateAll(context)
+                TrackerStorage.add(
+                    context,
+                    TrackerEvent(System.currentTimeMillis(), "stop", id, label, hour, minute)
+                )
             }
 
             ACTION_SNOOZE -> {
@@ -548,6 +552,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 NotificationManagerCompat.from(context).cancel(NOTIF_ID)
                 AlarmScheduler.scheduleSnooze(context, alarm, snoozeMinutes)
                 WidgetUpdater.updateAll(context)
+                TrackerStorage.add(
+                    context,
+                    TrackerEvent(System.currentTimeMillis(), "snooze", id, label, hour, minute)
+                )
             }
 
             ACTION_RING -> {
@@ -556,6 +564,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 launchRingActivity(context, alarm)
                 AlarmScheduler.schedule(context, alarm)
                 WidgetUpdater.updateAll(context)
+                TrackerStorage.add(
+                    context,
+                    TrackerEvent(System.currentTimeMillis(), "ring", id, label, hour, minute)
+                )
             }
         }
     }

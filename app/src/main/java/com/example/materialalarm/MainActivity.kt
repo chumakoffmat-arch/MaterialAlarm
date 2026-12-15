@@ -231,6 +231,7 @@ fun MaterialAlarmApp() {
     var showDialog by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showTracker by remember { mutableStateOf(false) }
     var showAddClockDialog by remember { mutableStateOf(false) }
 
     fun updateAlarms(newList: List<AlarmItem>) {
@@ -253,12 +254,16 @@ fun MaterialAlarmApp() {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppBackground(settings = settings, phase = bgPhase, sheenPhase = sheenPhase)
 
-                if (showSettings) {
+                if (showTracker) {
+                    BackHandler { showTracker = false }
+                    TrackerScreen(onClose = { showTracker = false })
+                } else if (showSettings) {
                     BackHandler { showSettings = false }
                     SettingsScreen(
                         settings = settings,
                         onSettingsChange = { updateSettings(it) },
-                        onClose = { showSettings = false }
+                        onClose = { showSettings = false },
+                        onOpenTracker = { showTracker = true }
                     )
                 } else {
                     Scaffold(
@@ -904,7 +909,8 @@ fun AddAlarmDialog(
 fun SettingsScreen(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenTracker: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isGlass = settings.liquidGlass
@@ -949,6 +955,24 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Трекер будильника", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Статистика пробуждений, отложенных звонков и история событий",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenTracker,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Открыть трекер")
+                    }
+                }
+            }
+
             GlassCard(shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Виджеты на рабочий стол", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
