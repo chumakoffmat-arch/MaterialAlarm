@@ -34,6 +34,7 @@ fun ScheduleEditorScreen(onClose: () -> Unit) {
         schedule = newMap
         ScheduleStorage.save(context, newMap)
         ScheduleWidgetProvider.updateAll(context)
+        LessonNotifier.scheduleAll(context)
         ScheduleWidgetScheduler.scheduleNext(context)
     }
 

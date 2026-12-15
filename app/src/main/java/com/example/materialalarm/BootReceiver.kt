@@ -15,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
                 val alarms = AlarmStorage.load(context)
                 alarms.forEach { if (it.enabled) AlarmScheduler.schedule(context, it) }
                 ScheduleWidgetScheduler.scheduleNext(context)
+                LessonNotifier.scheduleAll(context)
             }
         }
     }

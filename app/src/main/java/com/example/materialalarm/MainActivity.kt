@@ -226,6 +226,7 @@ fun MaterialAlarmApp() {
     ) { }
 
     LaunchedEffect(Unit) {
+        LessonNotifier.scheduleAll(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -1155,6 +1156,42 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Импорт настроек") }
+                }
+            }
+
+            GlassCard(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Уведомления о начале уроков", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Напоминание перед звонком", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = settings.lessonNotifications,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(lessonNotifications = it))
+                                LessonNotifier.scheduleAll(context)
+                            }
+                        )
+                    }
+                    if (settings.lessonNotifications) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(5, 10, 15).forEach { m ->
+                                FilterChip(
+                                    selected = settings.lessonNotifyMinutes == m,
+                                    onClick = {
+                                        onSettingsChange(settings.copy(lessonNotifyMinutes = m))
+                                        LessonNotifier.scheduleAll(context)
+                                    },
+                                    label = { Text("$m мин", fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

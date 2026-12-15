@@ -553,6 +553,13 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == LessonNotifier.ACTION) {
+            val short = intent.getStringExtra("short") ?: "Урок"
+            val time = intent.getStringExtra("time") ?: ""
+            val minutes = intent.getIntExtra("minutes", 5)
+            showLessonNotification(context, short, time, minutes)
+            return
+        }
         if (TimerAlarmHandler.handle(context, intent)) return
 
         val hour = intent.getIntExtra("hour", 7)
@@ -731,5 +738,34 @@ class AlarmReceiver : BroadcastReceiver() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun showLessonNotification(context: Context, short: String, time: String, minutes: Int) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                LessonNotifier.CHANNEL_ID,
+                "Уроки",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Напоминания о начале уроков"
+                enableVibration(true)
+            }
+            nm.createNotificationChannel(ch)
+        }
+        val openIntent = Intent(context, MainActivity::class.java)
+        val openPi = PendingIntent.getActivity(
+            context, 7000, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(context, LessonNotifier.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Скоро урок")
+            .setContentText("Через $minutes мин: $short • $time")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .build()
+        NotificationManagerCompat.from(context).notify(7001 + (short.hashCode() and 0xFF), notif)
     }
 }
