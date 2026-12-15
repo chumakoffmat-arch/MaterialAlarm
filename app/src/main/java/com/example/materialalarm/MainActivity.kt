@@ -23,6 +23,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -741,677 +743,52 @@ fun AddAlarmDialog(
                 TimePicker(state = state)
                 Spacer(Modifier.height(8.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    dayNames.forEachIndexed { index, day ->
-                        val selected = (daysMask and (1 shl index)) != 0
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                daysMask = if (selected) {
-                                    daysMask and (1 shl index).inv()
-                                } else {
-                                    daysMask or (1 shl index)
-                                }
-                            },
-                            label = { Text(day, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("Название") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { showSoundPicker = true },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Мелодия: $soundTitle", maxLines = 1)
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Вибрация", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = vibrate, onCheckedChange = { vibrate = it })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Плавная громкость", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = fadeIn, onCheckedChange = { fadeIn = it })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Не будить по выходным", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = skipWeekends, onCheckedChange = { skipWeekends = it })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Пропускать праздники РФ", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = skipHolidays, onCheckedChange = { skipHolidays = it })
-                }
-
-                Spacer(Modifier.height(4.dp))
-                Text("Отложить на:", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 10, 15).forEach { m ->
-                        FilterChip(
-                            selected = snoozeMinutes == m,
-                            onClick = { snoozeMinutes = m },
-                            label = { Text("$m мин") }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Отмена") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val id = initialAlarm?.id ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-                            onSave(
-                                AlarmItem(
-                                    id = id,
-                                    hour = state.hour,
-                                    minute = state.minute,
-                                    enabled = initialAlarm?.enabled ?: true,
-                                    daysMask = daysMask,
-                                    label = label.ifBlank { "Будильник" },
-                                    soundUri = soundUri,
-                                    soundTitle = soundTitle,
-                                    snoozeMinutes = snoozeMinutes,
-                                    vibrate = vibrate,
-                                    fadeIn = fadeIn,
-                                    skipWeekends = skipWeekends,
-                                    skipHolidays = skipHolidays
-                                )
-                            )
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    ) { Text("Сохранить") }
-                }
-            }
-        }
-    }
-
-    if (showSoundPicker) {
-        Dialog(onDismissRequest = { showSoundPicker = false }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.then(
-                    if (isGlass) {
-                        Modifier.liquidGlassSurface(
-                            active = true,
-                            shape = RoundedCornerShape(28.dp),
-                            tint = MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                    } else Modifier
-                )
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Выбор мелодии", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = {
-                            soundUri = ""
-                            soundTitle = "Системный будильник"
-                            showSoundPicker = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Системный будильник") }
-                    TextButton(
-                        onClick = {
-                            soundUri = "synth"
-                            soundTitle = "Встроенная мелодия"
-                            showSoundPicker = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Встроенная мелодия (синтез)") }
-                    TextButton(
-                        onClick = {
-                            soundUri = "silent"
-                            soundTitle = "Только вибрация"
-                            showSoundPicker = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Только вибрация") }
-                    TextButton(
-                        onClick = {
-                            showSoundPicker = false
-                            val existing = if (soundUri.startsWith("content://")) Uri.parse(soundUri) else null
-                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Мелодия будильника")
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
-                            }
-                            try {
-                                systemRingtonePicker.launch(intent)
-                            } catch (_: Exception) {}
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Выбрать из звуков телефона...") }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsScreen(
-    settings: AppSettings,
-    onSettingsChange: (AppSettings) -> Unit,
-    onClose: () -> Unit,
-    onOpenTracker: () -> Unit = {}
-) {
-    val context = LocalContext.current
-    val isGlass = settings.liquidGlass
-    val transparentBg = settings.liquidGlass || settings.wallpaperType != "default"
-    var customHexInput by remember { mutableStateOf(settings.customHex) }
-
-    val pickWallpaper = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            onSettingsChange(settings.copy(wallpaperType = "static", wallpaperUri = uri.toString()))
-        }
-    }
-
-    val pickMascot = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            onSettingsChange(settings.copy(mascotUri = uri.toString(), mascotEnabled = true))
-        }
-    }
-
-    Scaffold(
-        containerColor = if (transparentBg) Color.Transparent else MaterialTheme.colorScheme.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Оформление и звук", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Закрыть")
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = if (transparentBg) Color.Transparent else MaterialTheme.colorScheme.background
-                )
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Трекер будильника", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Статистика пробуждений, отложенных звонков и история событий",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = onOpenTracker,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Открыть трекер")
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Виджеты на рабочий стол", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Добавить можно через системное окно закрепления виджета",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { WidgetUpdater.requestPinWidget(context, ClockWidgetProvider::class.java) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Часы 2×2", maxLines = 1)
-                        }
-                        Button(
-                            onClick = { WidgetUpdater.requestPinWidget(context, AlarmWidgetProvider::class.java) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Будильник 4×2", maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Стиль интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !settings.liquidGlass,
-                            onClick = { onSettingsChange(settings.copy(liquidGlass = false)) },
-                            label = { Text("Material 3") }
-                        )
-                        FilterChip(
-                            selected = settings.liquidGlass,
-                            onClick = { onSettingsChange(settings.copy(liquidGlass = true)) },
-                            label = { Text("Liquid Glass") }
-                        )
-                    }
-                    if (settings.liquidGlass) {
-                        Text("Прозрачность стекла:", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Лёгкая", 1 to "Средняя", 2 to "Сильная").forEach { (i, name) ->
-                                FilterChip(selected = settings.glassAlpha == i, onClick = { onSettingsChange(settings.copy(glassAlpha = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
-                            }
-                        }
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Обои приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = settings.wallpaperType == "default",
-                            onClick = { onSettingsChange(settings.copy(wallpaperType = "default")) },
-                            label = { Text("Стандарт", fontSize = 11.sp, maxLines = 1) }
-                        )
-                        FilterChip(
-                            selected = settings.wallpaperType == "live",
-                            onClick = { onSettingsChange(settings.copy(wallpaperType = "live")) },
-                            label = { Text("Живые", fontSize = 11.sp, maxLines = 1) }
-                        )
-                        FilterChip(
-                            selected = settings.wallpaperType == "static",
-                            onClick = {
-                                if (settings.wallpaperUri.isNotBlank()) {
-                                    onSettingsChange(settings.copy(wallpaperType = "static"))
-                                } else {
-                                    pickWallpaper.launch(arrayOf("image/*"))
-                                }
-                            },
-                            label = { Text("Картинка", fontSize = 11.sp, maxLines = 1) }
-                        )
-                    }
-
-                    if (settings.wallpaperType == "live") {
-                        Text("Стиль живых обоев (7):", style = MaterialTheme.typography.bodySmall)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                0 to "Аврора",
-                                1 to "Океан",
-                                2 to "Космос",
-                                3 to "Закат",
-                                4 to "Матрица",
-                                5 to "Минимал",
-                                6 to "Сияние"
-                            ).chunked(3).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    rowItems.forEach { (style, name) ->
-                                        FilterChip(
-                                            selected = settings.liveWallpaperStyle == style,
-                                            onClick = { onSettingsChange(settings.copy(liveWallpaperStyle = style)) },
-                                            label = { Text(name, fontSize = 11.sp, maxLines = 1) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (settings.wallpaperType == "static") {
-                        OutlinedButton(
-                            onClick = { pickWallpaper.launch(arrayOf("image/*")) },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (settings.wallpaperUri.isBlank()) "Выбрать картинку из галереи" else "Сменить картинку")
-                        }
-                        if (settings.wallpaperUri.isNotBlank()) {
-                            TextButton(
-                                onClick = { onSettingsChange(settings.copy(wallpaperUri = "", wallpaperType = "default")) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Убрать картинку", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Питомцы на панели", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Бегают по линии, можно поднимать и ронять", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = settings.mascotEnabled,
-                            onCheckedChange = { onSettingsChange(settings.copy(mascotEnabled = it)) }
-                        )
-                    }
-
-                    if (settings.mascotEnabled) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(1, 2, 3, 4).forEach { c ->
-                                FilterChip(
-                                    selected = settings.mascotCount == c,
-                                    onClick = { onSettingsChange(settings.copy(mascotCount = c)) },
-                                    label = { Text("$c шт.", fontSize = 12.sp) }
-                                )
-                            }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Медленно", 1 to "Обычно", 2 to "Быстро").forEach { (sp, name) ->
-                                FilterChip(
-                                    selected = settings.mascotSpeed == sp,
-                                    onClick = { onSettingsChange(settings.copy(mascotSpeed = sp)) },
-                                    label = { Text(name, fontSize = 12.sp) }
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { pickMascot.launch(arrayOf("image/*")) },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(if (settings.mascotUri.isBlank()) "Своя картинка" else "Сменить картинку", fontSize = 12.sp)
-                            }
-                            if (settings.mascotUri.isNotBlank()) {
-                                TextButton(
-                                    onClick = { onSettingsChange(settings.copy(mascotUri = "")) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Сбросить", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Снегопад во всём приложении", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Анимация снега поверх интерфейса", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = settings.snowEnabled,
-                            onCheckedChange = { onSettingsChange(settings.copy(snowEnabled = it)) }
-                        )
-                    }
-                    if (settings.snowEnabled) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Легкий", 1 to "Средний", 2 to "Сильный").forEach { (i, name) ->
-                                FilterChip(
-                                    selected = settings.snowIntensity == i,
-                                    onClick = { onSettingsChange(settings.copy(snowIntensity = i)) },
-                                    label = { Text(name, fontSize = 11.sp, maxLines = 1) }
-                                )
-                            }
-                        }
-                        Text("Скорость:", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Медленно", 1 to "Обычно", 2 to "Быстро").forEach { (i, name) ->
-                                FilterChip(selected = settings.snowSpeed == i, onClick = { onSettingsChange(settings.copy(snowSpeed = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
-                            }
-                        }
-                        Text("Размер снежинок:", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
-                                FilterChip(selected = settings.snowSize == i, onClick = { onSettingsChange(settings.copy(snowSize = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
-                            }
-                        }
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Тема", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0 to "Система", 1 to "Светлая", 2 to "Тёмная").forEach { (mode, name) ->
-                            FilterChip(
-                                selected = settings.themeMode == mode,
-                                onClick = { onSettingsChange(settings.copy(themeMode = mode)) },
-                                label = { Text(name, fontSize = 11.sp, maxLines = 1) }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Material You (динамические цвета)")
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                                Text(
-                                    "Доступно только на Android 12+",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = settings.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                            onCheckedChange = {
-                                onSettingsChange(settings.copy(useDynamicColor = it))
-                            }
-                        )
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Иконка приложения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            "default" to "Классика",
-                            "minimal" to "Минимал",
-                            "neon" to "Неон",
-                            "dark" to "Тёмная"
-                        ).forEach { (id, name) ->
+                            0 to "Sans",
+                            1 to "Mono",
+                            2 to "Serif",
+                            3 to "Рукоп.",
+                            4 to "Тонк.",
+                            5 to "Жирн."
+                        ).forEach { (st, name) ->
                             FilterChip(
-                                selected = settings.appIcon == id,
-                                onClick = {
-                                    onSettingsChange(settings.copy(appIcon = id))
-                                    AppIconManager.applyIcon(context, id)
-                                },
+                                selected = settings.clockFontStyle == st,
+                                onClick = { onSettingsChange(settings.copy(clockFontStyle = st)) },
                                 label = { Text(name, fontSize = 11.sp, maxLines = 1) }
                             )
                         }
                     }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Цветовая палитра", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Работает, когда Material You выключен",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        PALETTES.forEach { p ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(p.seed)
-                                        .border(
-                                            width = if (settings.paletteId == p.id) 3.dp else 1.dp,
-                                            color = if (settings.paletteId == p.id)
-                                                MaterialTheme.colorScheme.onSurface
-                                            else
-                                                MaterialTheme.colorScheme.outline,
-                                            shape = CircleShape
-                                        )
-                                        .clickable {
-                                            onSettingsChange(settings.copy(paletteId = p.id))
-                                        }
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(p.name, fontSize = 10.sp)
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = customHexInput,
-                        onValueChange = { customHexInput = it },
-                        label = { Text("Свой цвет (HEX, например #00BCD4)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = {
-                            val normalized = if (customHexInput.startsWith("#")) customHexInput else "#$customHexInput"
-                            onSettingsChange(
-                                settings.copy(
-                                    paletteId = "custom",
-                                    customHex = normalized,
-                                    useDynamicColor = false
-                                )
-                            )
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Применить свой цвет")
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Чистый чёрный фон (AMOLED)")
-                        Switch(
-                            checked = settings.pureBlack,
-                            onCheckedChange = { onSettingsChange(settings.copy(pureBlack = it)) }
-                        )
-                    }
-                }
-            }
-
-            GlassCard(shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Часы и шрифт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Шрифт цифр:", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Sans", 1 to "Mono", 2 to "Serif", 3 to "Рукоп.", 4 to "Тонк.", 5 to "Жирн.").chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { (st, name) ->
-                                    FilterChip(selected = settings.clockFontStyle == st, onClick = { onSettingsChange(settings.copy(clockFontStyle = st)) }, label = { Text(name, fontSize = 11.sp) })
-                                }
-                            }
-                        }
                     }
                     Text("Размер часов:", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                         listOf(0 to "Мелкий", 1 to "Средний", 2 to "Крупный").forEach { (i, name) ->
                             FilterChip(selected = settings.clockFontSize == i, onClick = { onSettingsChange(settings.copy(clockFontSize = i)) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) })
                         }
                     }
                     Text("Скругление карточек:", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                         listOf(16, 20, 24, 28, 32).forEach { r ->
-                            FilterChip(selected = settings.cornerRadius == r, onClick = { onSettingsChange(settings.copy(cornerRadius = r)) }, label = { Text("${r}dp", fontSize = 11.sp) })
+                            FilterChip(selected = settings.cornerRadius == r, onClick = { onSettingsChange(settings.copy(cornerRadius = r)) }, label = { Text("${r}dp", fontSize = 11.sp, maxLines = 1) })
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("24-часовой формат"); Switch(settings.use24Hour, { onSettingsChange(settings.copy(use24Hour = it)) })
+                        Text("24-часовой формат", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); Switch(settings.use24Hour, { onSettingsChange(settings.copy(use24Hour = it)) })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Показывать секунды"); Switch(settings.showSeconds, { onSettingsChange(settings.copy(showSeconds = it)) })
+                        Text("Показывать секунды", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); Switch(settings.showSeconds, { onSettingsChange(settings.copy(showSeconds = it)) })
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Показывать дату"); Switch(settings.showDate, { onSettingsChange(settings.copy(showDate = it)) })
+                        Text("Показывать дату", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); Switch(settings.showDate, { onSettingsChange(settings.copy(showDate = it)) })
                     }
                 }
             }
@@ -1425,7 +802,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Показывать на вкладке «Часы»")
+                        Text("Показывать на вкладке «Часы»", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.showAnalogLocal,
                             onCheckedChange = { onSettingsChange(settings.copy(showAnalogLocal = it)) }
@@ -1437,7 +814,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Показывать у мировых городов")
+                        Text("Показывать у мировых городов", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.showAnalogWorld,
                             onCheckedChange = { onSettingsChange(settings.copy(showAnalogWorld = it)) }
@@ -1445,7 +822,10 @@ fun SettingsScreen(
                     }
 
                     Text("Стиль циферблата:", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                         listOf(0 to "Material", 1 to "Минимал", 2 to "Неон", 3 to "Жирный", 4 to "Тонкий").forEach { (style, name) ->
                             FilterChip(
                                 selected = settings.analogStyle == style,
@@ -1461,7 +841,10 @@ fun SettingsScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Звук по умолчанию", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Пауза «Отложить» для новых будильников:", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                         listOf(5, 10, 15).forEach { m ->
                             FilterChip(
                                 selected = settings.defaultSnooze == m,
@@ -1475,7 +858,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Вибрация")
+                        Text("Вибрация", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.defaultVibrate,
                             onCheckedChange = { onSettingsChange(settings.copy(defaultVibrate = it)) }
@@ -1486,7 +869,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Плавное нарастание громкости")
+                        Text("Плавное нарастание громкости", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.defaultFadeIn,
                             onCheckedChange = { onSettingsChange(settings.copy(defaultFadeIn = it)) }
@@ -1497,7 +880,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Пропускать выходные по умолчанию")
+                        Text("Пропускать выходные по умолчанию", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.defaultSkipWeekends,
                             onCheckedChange = { onSettingsChange(settings.copy(defaultSkipWeekends = it)) }
@@ -1508,7 +891,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Пропускать праздники РФ по умолчанию")
+                        Text("Пропускать праздники РФ по умолчанию", modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = settings.defaultSkipHolidays,
                             onCheckedChange = { onSettingsChange(settings.copy(defaultSkipHolidays = it)) }
